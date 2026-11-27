@@ -4,6 +4,8 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
+from .common import ensure_tax_group
+
 
 @tagged("post_install", "-at_install", "l10n_py")
 class TestAccountMove(TransactionCase):
@@ -121,6 +123,7 @@ class TestAccountMove(TransactionCase):
         )
 
         # Impuestos (incluidos en el precio para SIFEN)
+        ensure_tax_group(cls.env, cls.company)
         cls.tax_10 = cls.Tax.create(
             {
                 "name": "IVA 10% Test",
@@ -259,10 +262,24 @@ class TestAccountMove(TransactionCase):
             inv3.action_post()
 
     def test_sale_requires_timbrado(self):
-        """F02: Factura de venta sin timbrado → UserError al confirmar"""
+        """F02: Factura de venta sin timbrado → UserError al confirmar.
+
+        Si el diario tiene un timbrado del mismo tipo de documento se toma
+        ese; el error solo aparece cuando no hay ninguno aplicable."""
         invoice = self._create_invoice(l10n_py_authorization_id=False)
+        journal_auth = invoice.journal_id.l10n_py_authorization_id
+        authorizations = self.env["account.authorization"].search(
+            [("company_id", "=", invoice.company_id.id)]
+        )
+        invoice.journal_id.l10n_py_authorization_id = False
+        authorizations.active = False
         with self.assertRaises(UserError):
             invoice.action_post()
+        authorizations.active = True
+        if journal_auth:
+            invoice.journal_id.l10n_py_authorization_id = journal_auth
+            invoice.action_post()
+            self.assertEqual(invoice.l10n_py_authorization_id, journal_auth)
 
     def test_purchase_no_timbrado_required(self):
         """F02: Factura de compra sin timbrado → OK (no requiere timbrado propio)"""

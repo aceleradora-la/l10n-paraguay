@@ -333,7 +333,7 @@ class TestEdiEvents(L10nPyEdiCommon):
     def test_auto_contingency_on_transport_error(self):
         self._patch_connector(
             send_document=lambda c, data: c._error_result(
-                "DIR-TIMEOUT: sin respuesta", code="DIR-TIMEOUT", retryable=True
+                "DIR-CONN: conexión rechazada", code="DIR-CONN", retryable=True
             )
         )
         self.company.l10n_py_edi_auto_contingency = False

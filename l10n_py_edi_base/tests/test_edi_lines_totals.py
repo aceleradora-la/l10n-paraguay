@@ -54,7 +54,9 @@ class TestEdiLinesTotals(L10nPyEdiCommon):
         self.assertEqual([i["iva"] for i in items], [10, 5, 0, 0])
         self.assertEqual(items[0]["baseGravada"], 200000)
         self.assertEqual(items[0]["liquidacionIva"], 20000)
-        self.assertEqual(items[2]["baseExenta"], 50000)
+        # E737 dBasExe solo es distinto de cero en gravado parcial (NT 13)
+        self.assertEqual(items[2]["baseExenta"], 0)
+        self.assertEqual(items[2]["totalItem"], 50000)
         self.assertEqual(items[0]["unidadMedida"], 77)
         self.assertEqual(data["totales"]["totalExonerado"], 30000)
         self.assertEqual(data["totales"]["totalOperacion"], 405000)
@@ -79,10 +81,15 @@ class TestEdiLinesTotals(L10nPyEdiCommon):
         partial = self._create_invoice(
             lines=[(self.product, 1, 110000, self.tax_partial)]
         )
-        # 50 % gravado: base = 55.000 / 1.1 = 50.000; IVA 5.000; exento 55.000
-        self.assertEqual(partial.l10n_py_base_10, 50000)
-        self.assertEqual(partial.l10n_py_amount_iva_10, 5000)
-        self.assertEqual(partial.l10n_py_amount_exempt, 55000)
+        # NT 13, 50 % gravado al 10 %: base = 100·110.000·50 / (10000 + 10·50)
+        # = 52.381; IVA 5.238; exenta 52.381. La parte gravada (base + IVA) va
+        # al subtotal 10 % y la exenta al subtotal exento: suman el total.
+        self.assertEqual(partial.l10n_py_base_10, 52381)
+        self.assertEqual(partial.l10n_py_amount_iva_10, 5238)
+        self.assertEqual(partial.l10n_py_amount_exempt, 52381)
+        self.assertEqual(partial.l10n_py_amount_subtotal_10, 57619)
+        self.assertEqual(partial.l10n_py_total_operation, 110000)
+        self.assertEqual(partial.l10n_py_amount_rounding, 0)
         item = partial._prepare_edi_document_data()["items"][0]
         self.assertEqual(item["ivaTipo"], 4)
         self.assertEqual(item["ivaBase"], 50.0)

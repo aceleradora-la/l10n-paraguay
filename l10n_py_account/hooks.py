@@ -23,16 +23,37 @@ def post_init_hook(env):
     if not module.demo:
         return
     company = env.ref("base.main_company")
-    if env["account.move"].search_count(
-        [("company_id", "=", company.id), ("state", "=", "posted")]
-    ):
-        # Otro módulo con demo (p. ej. point_of_sale) ya generó asientos
-        # conciliados en la empresa principal: recargar el plan de cuentas
-        # fallaría al borrarlos. Se omite la demo contable paraguaya.
+    # En post_init el registro aún no está "ready", por lo que try_loading emite
+    # un WARNING ("Incorrect usage of try_loading without a fully loaded
+    # registry"); la carga funciona igualmente. Silenciamos ese logger solo
+    # durante la llamada para no disparar falsos positivos en checklog-odoo.
+    chart_logger = logging.getLogger("odoo.addons.account.models.chart_template")
+    previous_level = chart_logger.level
+    chart_logger.setLevel(logging.ERROR)
+    # Si la carga falla por una restricción de la base (el savepoint la
+    # deshace) el cursor registra la consulta como ERROR: tampoco es un error
+    # de la instalación.
+    sql_logger = logging.getLogger("odoo.sql_db")
+    previous_sql_level = sql_logger.level
+    sql_logger.setLevel(logging.CRITICAL)
+    chart_loaded = True
+    try:
+        # savepoint: si otro módulo con demo (p. ej. point_of_sale) ya generó
+        # asientos conciliados, recargar el plan falla al borrarlos. En ese
+        # caso se conserva el plan existente y solo se cargan los productos.
+        with env.cr.savepoint():
+            env["account.chart.template"].try_loading("py", company)
+    except Exception as e:  # noqa: BLE001 - la demo nunca bloquea la instalación
+        chart_loaded = False
         _logger.info(
-            "l10n_py_account: la empresa principal ya tiene asientos; "
-            "no se recarga el plan de cuentas ni se cargan facturas demo"
+            "l10n_py_account: no se pudo cargar el plan de cuentas paraguayo en "
+            "la empresa principal (%s); se omiten las facturas demo",
+            e,
         )
+    finally:
+        chart_logger.setLevel(previous_level)
+        sql_logger.setLevel(previous_sql_level)
+    if not chart_loaded:
         # los productos demo no dependen del plan (impuestos por búsqueda) y
         # otros módulos (l10n_py_edi_base) los referencian en su demo
         convert_file(
@@ -45,17 +66,6 @@ def post_init_hook(env):
             kind="demo",
         )
         return
-    # En post_init el registro aún no está "ready", por lo que try_loading emite
-    # un WARNING ("Incorrect usage of try_loading without a fully loaded
-    # registry"); la carga funciona igualmente. Silenciamos ese logger solo
-    # durante la llamada para no disparar falsos positivos en checklog-odoo.
-    chart_logger = logging.getLogger("odoo.addons.account.models.chart_template")
-    previous_level = chart_logger.level
-    chart_logger.setLevel(logging.ERROR)
-    try:
-        env["account.chart.template"].try_loading("py", company)
-    finally:
-        chart_logger.setLevel(previous_level)
     for fname in (
         "demo/product_product_demo.xml",
         "demo/account_customer_invoice_demo.xml",

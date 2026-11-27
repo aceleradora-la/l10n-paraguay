@@ -4,6 +4,8 @@ from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
+from odoo.addons.l10n_py_account.tests.common import ensure_tax_group
+
 
 @tagged("post_install", "-at_install", "l10n_py")
 class TestEDILifecycle(TransactionCase):
@@ -104,6 +106,7 @@ class TestEDILifecycle(TransactionCase):
             }
         )
 
+        ensure_tax_group(cls.env, cls.company)
         cls.tax_exempt = cls.env["account.tax"].create(
             {
                 "name": "Exento Test",
@@ -169,7 +172,7 @@ class TestEDILifecycle(TransactionCase):
         self.assertEqual(inut.state, "draft")
 
     def test_inutilization_data_uses_authorization_fields(self):
-        """F11: los datos del evento salen de establishment/expedition_point del timbrado."""
+        """F11: el evento usa establishment/expedition_point del timbrado."""
         inut = self.env["l10n_py.number.inutilization"].create(
             {
                 "authorization_id": self.authorization.id,
