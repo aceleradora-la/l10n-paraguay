@@ -158,8 +158,11 @@ class TestEdiResultContract(L10nPyEdiCommon):
     def test_cancel_deadline_from_approval_date(self):
         move = self._create_invoice()
         self.assertFalse(move._l10n_py_cancel_deadline())
+        recent = (fields.Datetime.now() - timedelta(hours=1)).isoformat()
         with mock.patch.object(type(move), "_generate_kude", return_value=None):
-            move._l10n_py_edi_apply_result(self._accepted())
+            move._l10n_py_edi_apply_result(
+                self._accepted(approval_date=recent + "+00:00")
+            )
         self.assertEqual(
             move._l10n_py_cancel_deadline(),
             move.l10n_py_edi_approval_date + timedelta(hours=48),

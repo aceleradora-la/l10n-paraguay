@@ -109,7 +109,7 @@ class TestKudeGeneration(TransactionCase):
         )
 
         cls.sample_xml = (
-            '<?xml version="1.0" encoding="UTF-8"?>' "<rDE><dVerFor>150</dVerFor></rDE>"
+            '<?xml version="1.0" encoding="UTF-8"?><rDE><dVerFor>150</dVerFor></rDE>'
         )
         cls.sample_pdf = b"%PDF-1.4 fake pdf content for testing"
 
@@ -245,7 +245,9 @@ class TestKudeGeneration(TransactionCase):
         xml_str = "<rDE><dVerFor>150</dVerFor></rDE>"
 
         move = self._create_invoice_with_xml()
-        move.l10n_py_edi_xml = False  # Clear so _process_edi_response sets it
+        # Clear so _process_edi_response sets it (un XML aprobado no se puede
+        # vaciar sin el contexto explícito)
+        move.with_context(l10n_py_edi_replace_xml=True).l10n_py_edi_xml = False
 
         response = {
             "success": True,

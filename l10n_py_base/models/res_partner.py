@@ -177,6 +177,9 @@ class ResPartner(models.Model):
             f in values
             for f in ["vat", "l10n_latam_identification_type_id", "country_id"]
         ):
+            # El RUC formateado depende de cada contacto: nunca se escribe en
+            # el dict compartido (copiaba el RUC de un contacto a todos).
+            formatted_by_id = {}
             for record in self:
                 vat_values = {
                     "vat": values.get("vat", record.vat),
@@ -187,8 +190,16 @@ class ResPartner(models.Model):
                     "country_id": values.get("country_id", record.country_id.id),
                 }
                 formatted = self._format_vat_py(vat_values)
-                if formatted:
-                    values["vat"] = formatted
+                if formatted and formatted != record.vat:
+                    formatted_by_id[record.id] = formatted
+            if formatted_by_id:
+                result = True
+                for record in self:
+                    record_values = dict(values)
+                    if record.id in formatted_by_id:
+                        record_values["vat"] = formatted_by_id[record.id]
+                    result = super(ResPartner, record).write(record_values) and result
+                return result
         return super().write(values)
 
     def _format_vat_py(self, vals):
@@ -355,7 +366,7 @@ class ResPartner(models.Model):
         for xml_id, doc_type in [
             ("l10n_py_base.it_ci", "1"),
             ("l10n_py_base.it_pasaporte", "2"),
-            ("l10n_py_base.it_carnet_residencia", "3"),
+            ("l10n_py_base.it_carnet_residencia", "4"),
         ]:
             rec = self.env.ref(xml_id, raise_if_not_found=False)
             if rec:
