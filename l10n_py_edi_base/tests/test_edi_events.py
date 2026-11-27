@@ -412,7 +412,16 @@ class TestKudeQweb(L10nPyEdiCommon):
         move.l10n_py_qr_string = link
         move._l10n_py_generate_qr_image()
         image = Image.open(io.BytesIO(base64.b64decode(move.l10n_py_qr_code)))
-        results = zxingcpp.read_barcodes(image)
+        image = image.convert("L")
+        try:
+            results = zxingcpp.read_barcodes(image)
+        except TypeError:
+            # versiones nuevas de zxing-cpp no aceptan imágenes PIL
+            try:
+                import numpy
+            except ImportError:
+                self.skipTest("zxing-cpp necesita numpy para leer la imagen")
+            results = zxingcpp.read_barcodes(numpy.asarray(image))
         self.assertEqual(len(results), 1)
         self.assertIn("QR", str(results[0].format))
         self.assertEqual(results[0].text, link)
