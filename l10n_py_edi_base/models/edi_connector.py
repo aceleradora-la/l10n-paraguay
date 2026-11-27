@@ -11,6 +11,28 @@ _logger = logging.getLogger(__name__)
 RESULT_STATUSES = ("accepted", "accepted_obs", "processing", "rejected", "error")
 
 
+class EdiTransportError(UserError):
+    """Error de red de un conector.
+
+    ``uncertain``: el pedido salió y no hubo respuesta, así que el proveedor
+    pudo haberlo recibido. No se debe reenviar automáticamente ni pasar a
+    contingencia sin verificar antes.
+    """
+
+    def __init__(self, message, code="", uncertain=False):
+        super().__init__(message)
+        self.code = code
+        self.uncertain = uncertain
+
+
+# Fallas de conexión en las que es seguro que el pedido no llegó a salir
+_NEVER_SENT_MARKERS = (
+    "NewConnectionError",
+    "NameResolutionError",
+    "ConnectTimeoutError",
+)
+
+
 class EDIConnector(models.Model):
     """Interfaz de transporte hacia SIFEN.
 
@@ -146,6 +168,52 @@ class EDIConnector(models.Model):
             "error", errors=[(code, message, source)], raw=raw, retryable=retryable
         )
 
+    def _l10n_py_transport_result(self, error, code, idempotent=False, pending=None):
+        """Resultado normalizado de un error de red (``EdiTransportError``).
+
+        * No se llegó a conectar: ``error`` reintentable.
+        * Incierto (sin respuesta después de enviar): con ``pending`` (dict
+          del documento, con su CDC) queda ``processing`` y lo resuelve la
+          consulta de estado; si la operación es ``idempotent`` se reintenta;
+          si no, ``error`` **no** reintentable y marcado ``uncertain`` para
+          que nadie lo reenvíe sin verificar en el proveedor.
+        * Cualquier otro ``UserError`` (configuración): no reintentable.
+        """
+        uncertain = bool(getattr(error, "uncertain", False))
+        errors = [(code, str(error), "provider")]
+        if uncertain and pending:
+            result = self._make_result("processing", documents=[pending], errors=errors)
+        else:
+            transport = isinstance(error, EdiTransportError)
+            result = self._make_result(
+                "error",
+                errors=errors,
+                retryable=transport and (idempotent or not uncertain),
+            )
+        if uncertain:
+            result["uncertain"] = True
+        return result
+
+    def _l10n_py_http_result(self, status_code, errors, raw=None):
+        """Resultado de una respuesta HTTP sin documento procesado.
+
+        * 401/403: credenciales → ``error`` no reintentable (no es un rechazo
+          del documento).
+        * 408/425/429/5xx: el proveedor no pudo atender → ``error`` reintentable.
+        * otros 4xx: el proveedor rechazó el pedido → ``rejected``.
+        * 2xx/3xx con un cuerpo inesperado: ``error`` incierto (pudo procesarse).
+        """
+        status_code = int(status_code or 0)
+        if status_code in (401, 403):
+            return self._make_result("error", errors=errors, raw=raw, retryable=False)
+        if status_code >= 500 or status_code in (408, 425, 429):
+            return self._make_result("error", errors=errors, raw=raw, retryable=True)
+        if status_code >= 400:
+            return self._make_result("rejected", errors=errors, raw=raw)
+        result = self._make_result("error", errors=errors, raw=raw, retryable=False)
+        result["uncertain"] = True
+        return result
+
     # === Interfaz pública (cada proveedor implementa) ===
 
     def send_document(self, invoice_data):
@@ -250,8 +318,10 @@ class EDIConnector(models.Model):
         Devuelve ``(status_code, body)``: ``body`` es el JSON decodificado
         (``dict``/``list``) o los bytes crudos si ``expect_json`` es falso o
         la respuesta no es JSON. Los errores de red se levantan como
-        ``UserError`` con código ``<error_prefix>-TIMEOUT`` / ``-CONN`` para
-        que el conector los convierta en resultado ``error`` reintentable.
+        ``EdiTransportError`` (un ``UserError``) con código
+        ``<error_prefix>-CONN`` (no se llegó a conectar) o ``-TIMEOUT`` (sin
+        respuesta: ``uncertain``); el conector los convierte con
+        ``_l10n_py_transport_result``.
         """
         import json as json_lib
         import time
@@ -288,22 +358,8 @@ class EDIConnector(models.Model):
                 headers=headers or None,
                 timeout=timeout or self.timeout or 30,
             )
-        except requests.exceptions.Timeout as e:
-            self._l10n_py_rest_log(
-                operation_type,
-                url,
-                method,
-                request_data,
-                None,
-                False,
-                f"{error_prefix}-TIMEOUT",
-                started,
-                cdc=cdc,
-            )
-            raise UserError(
-                _("%s-TIMEOUT: el proveedor no respondió a tiempo") % error_prefix
-            ) from e
         except requests.exceptions.RequestException as e:
+            error = self._l10n_py_transport_error(e, error_prefix)
             self._l10n_py_rest_log(
                 operation_type,
                 url,
@@ -311,14 +367,11 @@ class EDIConnector(models.Model):
                 request_data,
                 None,
                 False,
-                f"{error_prefix}-CONN: {e}",
+                str(error),
                 started,
                 cdc=cdc,
             )
-            raise UserError(
-                _("%(prefix)s-CONN: no se pudo conectar con el proveedor: %(err)s")
-                % {"prefix": error_prefix, "err": e}
-            ) from e
+            raise error from e
         body = response.content
         if expect_json:
             try:
@@ -363,6 +416,36 @@ class EDIConnector(models.Model):
         )
         return response.status_code, body
 
+    @api.model
+    def _l10n_py_transport_error(self, exc, error_prefix):
+        """``EdiTransportError`` a partir de una excepción de ``requests``."""
+        import requests
+
+        if isinstance(exc, requests.exceptions.ConnectTimeout):
+            return EdiTransportError(
+                _("%s-CONN: no se pudo conectar con el proveedor (tiempo agotado)")
+                % error_prefix,
+                code=f"{error_prefix}-CONN",
+            )
+        if isinstance(exc, requests.exceptions.Timeout):
+            return EdiTransportError(
+                _(
+                    "%s-TIMEOUT: el proveedor no respondió a tiempo; "
+                    "el pedido pudo haber llegado"
+                )
+                % error_prefix,
+                code=f"{error_prefix}-TIMEOUT",
+                uncertain=True,
+            )
+        detail = repr(exc)
+        never_sent = any(marker in detail for marker in _NEVER_SENT_MARKERS)
+        return EdiTransportError(
+            _("%(prefix)s-CONN: no se pudo conectar con el proveedor: %(err)s")
+            % {"prefix": error_prefix, "err": exc},
+            code=f"{error_prefix}-CONN",
+            uncertain=not never_sent,
+        )
+
     # === Grabación y reproducción de respuestas (homologación) ===
 
     _L10N_PY_SECRET_KEYS = (
@@ -374,6 +457,14 @@ class EDIConnector(models.Model):
         "recordid",
         "csc",
         "secret",
+        "x-api-key",
+        "access_token",
+        "refresh_token",
+        "client_secret",
+        "cookie",
+        "set-cookie",
+        "company_id",
+        "tenant",
     )
 
     @api.model
@@ -490,12 +581,17 @@ class EDIConnector(models.Model):
         import json as json_lib
         import time
 
+        # El log lo leen usuarios EDI que no ven las credenciales del
+        # conector: se guarda siempre redactado.
         safe_request = request
         if isinstance(request, dict | list):
-            safe_request = json_lib.loads(json_lib.dumps(request, default=str))
+            safe_request = self._l10n_py_redact(
+                json_lib.loads(json_lib.dumps(request, default=str))
+            )
         self.env["l10n_py.edi.log"].sudo().log_operation(
             operation_type=operation_type,
             provider=self.provider_type or "local",
+            company_id=self.company_id.id,
             request_data=safe_request,
             response_data=response,
             execution_time=(time.monotonic() - started) * 1000,

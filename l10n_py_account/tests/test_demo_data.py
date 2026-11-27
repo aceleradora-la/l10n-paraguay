@@ -39,7 +39,10 @@ class TestDemoData(TransactionCase):
         """Produtos demo foram criados"""
         product_10 = _ref_or_skip(self, "l10n_py_account.product_iva_10_electronica")
         self.assertTrue(product_10)
-        self.assertTrue(product_10.taxes_id)
+        if self.env.ref("base.main_company").chart_template == "py":
+            # los impuestos del producto salen del plan de cuentas paraguayo,
+            # que no se carga si la compañía ya tiene asientos de otros demos
+            self.assertTrue(product_10.taxes_id)
 
         product_5 = _ref_or_skip(self, "l10n_py_account.product_iva_5_alimento")
         self.assertTrue(product_5)

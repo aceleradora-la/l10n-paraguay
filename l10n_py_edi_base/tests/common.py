@@ -9,6 +9,7 @@ conectores heredan de ``L10nPyEdiCommon`` y crean su conector en
 """
 
 from datetime import date, timedelta
+from unittest import mock
 
 from odoo.tests.common import TransactionCase
 
@@ -262,3 +263,69 @@ class L10nPyEdiCommon(TransactionCase):
         if post:
             move.action_post()
         return move
+
+
+class MockConnectorMixin:
+    """Conector de proveedor ``mock`` cuyo comportamiento se define por test
+    con ``_patch_connector`` (el base no trae ningún proveedor)."""
+
+    ALL_EVENTS = {
+        "cancel",
+        "nomination",
+        "receipt_notification",
+        "receipt_conformity",
+        "receipt_disconformity",
+        "receipt_unknown",
+    }
+
+    @classmethod
+    def _setup_mock_connector(cls):
+        cls.Connector = cls.env["l10n_py.edi.connector"]
+        field = cls.Connector._fields["provider_type"]
+        original = field.selection
+        field.selection = list(original) + [("mock", "Mock")]
+        cls.addClassCleanup(setattr, field, "selection", original)
+        if hasattr(field, "_selection"):  # caché de valores usada al validar
+            cached = field._selection
+            field._selection = list(cached or []) + ["mock"]
+            cls.addClassCleanup(setattr, field, "_selection", cached)
+        cls.connector = cls.Connector.create(
+            {
+                "name": "Mock",
+                "company_id": cls.company.id,
+                "environment": "test",
+                "provider_type": "mock",
+            }
+        )
+        cls._kude_patcher = mock.patch.object(
+            type(cls.env["account.move"]), "_generate_kude", return_value=None
+        )
+        cls._kude_patcher.start()
+        cls.addClassCleanup(cls._kude_patcher.stop)
+
+    def _patch_connector(self, caps=None, **overrides):
+        capabilities = {
+            "batch": False,
+            "async": False,
+            "events": set(self.ALL_EVENTS),
+            "pdf": False,
+            "ruc_query": False,
+            "contingency": True,
+            "preview": False,
+        }
+        capabilities.update(caps or {})
+        patchers = [
+            mock.patch.object(
+                type(self.connector), "_get_capabilities", return_value=capabilities
+            )
+        ]
+        for name, value in overrides.items():
+            patchers.append(mock.patch.object(type(self.connector), name, value))
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _ok(self, cdc="01800094017001001000000112026091512345678901", **doc):
+        document = {"cdc": cdc, "protocol": "555", "code": "0260", "message": "ok"}
+        document.update(doc)
+        return self.Connector._make_result("accepted", documents=[document])

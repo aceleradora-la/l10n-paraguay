@@ -31,11 +31,15 @@ class AccountMove(models.Model):
             "('active', '=', True), "
             "('state', '!=', 'expired')]"
         ),
+        # No se copia: una nota de crédito creada por reversión necesita el
+        # timbrado de su propio tipo de documento (se resuelve al confirmar).
+        copy=False,
         help="Timbrado utilizado para esta factura",
     )
 
     l10n_py_invoice_number = fields.Integer(
         string="Número de Factura",
+        copy=False,
         help="Número de factura según timbrado autorizado",
     )
 
@@ -193,6 +197,8 @@ class AccountMove(models.Model):
                 and move.l10n_latam_document_type_id
             ):
                 if not move.l10n_py_authorization_id:
+                    move.l10n_py_authorization_id = move._l10n_py_find_authorization()
+                if not move.l10n_py_authorization_id:
                     if not self.env.registry.ready:
                         # Pular durante instalação/demo (invoices genéricas
                         # criadas pelo account.chart.template.try_loading)
@@ -206,27 +212,7 @@ class AccountMove(models.Model):
                 if not move.l10n_py_invoice_number:
                     auth = move.l10n_py_authorization_id
                     auth.check_validity()
-                    # Flush pending writes so the SQL query sees all data
-                    self.env["account.move"].flush_model(["l10n_py_invoice_number"])
-                    # Bloquear el timbrado: dos transacciones concurrentes no
-                    # pueden obtener el mismo número (se serializan aquí).
-                    self.env.cr.execute(
-                        "SELECT id FROM account_authorization WHERE id = %s FOR UPDATE",
-                        (auth.id,),
-                    )
-                    # Query next number directly to avoid ORM cache issues
-                    self.env.cr.execute(
-                        """
-                        SELECT COALESCE(MAX(l10n_py_invoice_number), 0)
-                        FROM account_move
-                        WHERE l10n_py_authorization_id = %s
-                          AND l10n_py_invoice_number > 0
-                          AND move_type IN ('out_invoice', 'out_refund')
-                        """,
-                        (auth.id,),
-                    )
-                    max_num = self.env.cr.fetchone()[0]
-                    next_num = max_num + 1 if max_num else auth.invoice_number_from
+                    next_num = move._l10n_py_next_invoice_number(auth)
                     if next_num > auth.invoice_number_to:
                         raise UserError(
                             _(
@@ -238,6 +224,63 @@ class AccountMove(models.Model):
                     auth.check_number_available(next_num, exclude_move_id=move.id)
                     move.l10n_py_invoice_number = next_num
         return super()._post(soft=soft)
+
+    def _l10n_py_find_authorization(self):
+        """Timbrado para el documento cuando el usuario no eligió uno: el del
+        diario si corresponde al tipo de documento; si no, uno vigente de la
+        compañía para ese tipo y el mismo establecimiento y punto."""
+        self.ensure_one()
+        Auth = self.env["account.authorization"]
+        doc_type = self.l10n_latam_document_type_id
+        journal_auth = self.journal_id.l10n_py_authorization_id
+        if journal_auth and (
+            not journal_auth.l10n_latam_document_type_id
+            or journal_auth.l10n_latam_document_type_id == doc_type
+        ):
+            return journal_auth
+        if not doc_type:
+            return Auth
+        domain = [
+            ("company_id", "=", self.company_id.id),
+            ("l10n_latam_document_type_id", "=", doc_type.id),
+        ]
+        if journal_auth:
+            domain += [
+                ("establishment", "=", journal_auth.establishment),
+                ("expedition_point", "=", journal_auth.expedition_point),
+            ]
+        candidates = Auth.search(domain).filtered(lambda a: a.state != "expired")
+        # sin timbrado en el diario solo se elige si no hay ambigüedad
+        return candidates[:1] if journal_auth or len(candidates) == 1 else Auth
+
+    def _l10n_py_next_invoice_number(self, auth):
+        """Siguiente número del timbrado.
+
+        El ``UPDATE`` sin cambios sobre la fila del timbrado serializa a los
+        emisores concurrentes: bajo REPEATABLE READ la segunda transacción
+        recibe un error de serialización (que Odoo reintenta completo) en
+        lugar de calcular el mismo ``MAX`` sobre su instantánea, como pasaba
+        con ``SELECT ... FOR UPDATE``.
+        """
+        self.env["account.move"].flush_model(
+            ["l10n_py_invoice_number", "l10n_py_authorization_id"]
+        )
+        self.env.cr.execute(
+            "UPDATE account_authorization SET write_date = write_date WHERE id = %s",
+            (auth.id,),
+        )
+        self.env.cr.execute(
+            """
+            SELECT COALESCE(MAX(l10n_py_invoice_number), 0)
+            FROM account_move
+            WHERE l10n_py_authorization_id = %s
+              AND l10n_py_invoice_number > 0
+              AND move_type IN ('out_invoice', 'out_refund')
+            """,
+            (auth.id,),
+        )
+        max_num = self.env.cr.fetchone()[0]
+        return max(max_num + 1, auth.invoice_number_from or 1)
 
     # ============== COMPUTE METHODS ==============
 
@@ -272,25 +315,56 @@ class AccountMove(models.Model):
     def _l10n_py_line_amounts(self, line):
         """Importes SIFEN de una línea (grupo E7/E8), sin redondear.
 
-        Devuelve dict con ``total`` (dTotOpeItem: precio con IVA por cantidad,
-        neto de descuento), ``discount`` (descuento total de la línea),
-        ``base`` (dBasGravIVA), ``iva`` (dLiqIVAItem), ``exempt_base``
-        (dBasExe), ``rate``, ``affectation``, ``proportion``.
+        SIFEN trabaja con precios **IVA incluido** (E721 dPUniProSer "incluidos
+        impuestos"), sea cual sea la configuración del impuesto en Odoo. Todo
+        se deriva de ``price_total`` (total de la línea con impuestos, neto de
+        descuento), de modo que la aritmética del ítem cierra:
+        ``(unit_price - unit_discount) * cantidad = total``.
+
+        Devuelve dict con ``total`` (EA008 dTotOpeItem), ``unit_price`` (E721,
+        con IVA y antes de descuento), ``unit_discount`` (EA002, por unidad),
+        ``discount`` (descuento total de la línea), ``base`` (E735
+        dBasGravIVA), ``iva`` (E736 dLiqIVAItem), ``exempt_base`` (E737
+        dBasExe, solo distinto de cero en gravado parcial), ``rate``,
+        ``affectation``, ``proportion``.
+
+        Fórmulas del gravado parcial (Nota Técnica 13), con ``p`` proporción
+        gravada y ``t`` tasa: base = 100·total·p / (10000 + t·p); exenta =
+        100·total·(100 − p) / (10000 + t·p); IVA = base·t/100.
         """
         rate, affectation, proportion = self._l10n_py_line_iva_params(line)
         total = line.price_total
-        discount = line.quantity * line.price_unit * (line.discount or 0.0) / 100.0
-        if affectation in ("1", "4") and rate:
-            base = (total * proportion / 100.0) / (1 + rate / 100.0)
-            iva = base * rate / 100.0
-            exempt_base = (
-                (total * (100.0 - proportion) / 100.0) if affectation == "4" else 0.0
-            )
+        qty = line.quantity
+        disc = (line.discount or 0.0) / 100.0
+        if qty and disc < 1.0:
+            unit_price = total / (qty * (1.0 - disc))
         else:
-            base = iva = 0.0
-            exempt_base = total
+            # 100 % de descuento o sin cantidad: el precio sale de los impuestos
+            unit_price = line.tax_ids.compute_all(
+                line.price_unit,
+                currency=line.currency_id,
+                quantity=1.0,
+                product=line.product_id,
+                partner=line.partner_id,
+            )["total_included"]
+        unit_price = round(unit_price, 8)
+        unit_discount = round(unit_price * disc, 8)
+        discount = unit_discount * qty
+        if affectation == "1" and rate:
+            base = total / (1 + rate / 100.0)
+            iva = total - base
+            exempt_base = 0.0
+        elif affectation == "4" and rate:
+            denominator = 10000.0 + rate * proportion
+            base = 100.0 * total * proportion / denominator
+            exempt_base = 100.0 * total * (100.0 - proportion) / denominator
+            iva = base * rate / 100.0
+        else:
+            base = iva = exempt_base = 0.0
         return {
             "total": total,
+            "unit_price": unit_price,
+            "unit_discount": unit_discount,
             "discount": discount,
             "base": base,
             "iva": iva,
@@ -314,34 +388,39 @@ class AccountMove(models.Model):
         """Desglose de IVA según SIFEN (grupo F) a partir de la afectación de
         cada impuesto, nunca del porcentaje del importe calculado.
 
-        base = (total * proporción/100) / (1 + tasa/100); iva = base * tasa/100.
+        Los totales son la suma de los importes **ya redondeados** de cada
+        ítem, que es lo que SIFEN recalcula a partir del XML. En el gravado
+        parcial la parte gravada (base + IVA) va al subtotal de su tasa y la
+        parte exenta al subtotal exento, de modo que F008 = suma de EA008.
         """
         for move in self:
             subtotal_10 = iva_10 = base_10 = 0.0
             subtotal_5 = iva_5 = base_5 = 0.0
             exempt = exonerated = discount = 0.0
+            r = move._l10n_py_round
 
             for line in move.invoice_line_ids.filtered(
                 lambda line: line.display_type == "product"
             ):
                 amounts = move._l10n_py_line_amounts(line)
+                total = r(amounts["total"])
+                exempt_part = r(amounts["exempt_base"])
                 discount += amounts["discount"]
                 if amounts["affectation"] in ("1", "4") and amounts["rate"] == 10:
-                    subtotal_10 += amounts["total"]  # F005
-                    iva_10 += amounts["iva"]  # F016
-                    base_10 += amounts["base"]  # F019
-                    exempt += amounts["exempt_base"]
+                    subtotal_10 += total - exempt_part  # F005
+                    iva_10 += r(amounts["iva"])  # F016
+                    base_10 += r(amounts["base"])  # F019
+                    exempt += exempt_part
                 elif amounts["affectation"] in ("1", "4") and amounts["rate"] == 5:
-                    subtotal_5 += amounts["total"]  # F004
-                    iva_5 += amounts["iva"]  # F015
-                    base_5 += amounts["base"]  # F018
-                    exempt += amounts["exempt_base"]
+                    subtotal_5 += total - exempt_part  # F004
+                    iva_5 += r(amounts["iva"])  # F015
+                    base_5 += r(amounts["base"])  # F018
+                    exempt += exempt_part
                 elif amounts["affectation"] == "2":
-                    exonerated += amounts["total"]  # F003
+                    exonerated += total  # F003
                 else:
-                    exempt += amounts["total"]  # F002
+                    exempt += total  # F002
 
-            r = move._l10n_py_round
             move.l10n_py_amount_subtotal_10 = r(subtotal_10)
             move.l10n_py_amount_iva_10 = r(iva_10)
             move.l10n_py_base_10 = r(base_10)
@@ -361,14 +440,17 @@ class AccountMove(models.Model):
                 (move.amount_total or 0.0) - total_operation
             )
 
-    @api.depends("amount_total", "l10n_py_exchange_rate")
+    @api.depends("amount_total", "l10n_py_exchange_rate", "currency_id")
     def _compute_l10n_py_total_pyg(self):
-        """Calcular total en guaraníes (F023) para facturas en moneda extranjera"""
+        """Total en guaraníes (F023): el total del documento si ya está en
+        guaraníes, o convertido con el tipo de cambio si es moneda extranjera."""
         for move in self:
             if move.l10n_py_exchange_rate and move.l10n_py_exchange_rate > 0:
                 move.l10n_py_amount_total_pyg = (
                     move.amount_total * move.l10n_py_exchange_rate
                 )
+            elif move.currency_id.name == "PYG":
+                move.l10n_py_amount_total_pyg = move.amount_total
             else:
                 move.l10n_py_amount_total_pyg = 0.0
 

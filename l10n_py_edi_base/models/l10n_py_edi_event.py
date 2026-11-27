@@ -247,6 +247,8 @@ class L10nPyEdiEvent(models.Model):
                     }
                 )
             payload = event._prepare_payload()
+            if event.event_type == "cancel":
+                event._check_cancel_allowed(payload["cdc"])
             event.write({"payload_json": payload, "sent_date": fields.Datetime.now()})
             try:
                 if event.event_type == "cancel":
@@ -261,6 +263,26 @@ class L10nPyEdiEvent(models.Model):
             result = self.env["account.move"]._l10n_py_normalize_result(raw)
             event._apply_result(result)
         return True
+
+    def _check_cancel_allowed(self, cdc):
+        """Una cancelación (también la creada desde el menú de eventos) exige
+        un documento aprobado, con ese mismo CDC y dentro del plazo."""
+        self.ensure_one()
+        move = self.move_id
+        if not move:
+            raise UserError(
+                _("El evento de cancelación debe indicar el documento a cancelar.")
+            )
+        if move.l10n_py_cdc != cdc:
+            raise UserError(
+                _("El CDC del evento no coincide con el del documento %s.")
+                % move.display_name
+            )
+        if move.l10n_py_edi_status not in ("accepted", "accepted_obs"):
+            raise UserError(
+                _("Solo se pueden cancelar documentos aprobados por SIFEN.")
+            )
+        move._validate_cancel_deadline()
 
     def _apply_result(self, result):
         self.ensure_one()
