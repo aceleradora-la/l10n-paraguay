@@ -1,10 +1,17 @@
 import base64
+import importlib.util
+import unittest
 from datetime import date, timedelta
 from unittest.mock import ANY, MagicMock, patch
 
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
+
+# pykude es un motor de KuDE opcional (no está en external_dependencies)
+requires_pykude = unittest.skipUnless(
+    importlib.util.find_spec("pykude"), "pykude no instalado (motor opcional)"
+)
 
 
 @tagged("post_install", "-at_install", "l10n_py")
@@ -147,6 +154,7 @@ class TestKudeGeneration(TransactionCase):
         )
         return move
 
+    @requires_pykude
     @patch("pykude.auto_kude")
     def test_generate_kude_calls_pykude(self, mock_auto_kude):
         """_generate_kude calls pykude.auto_kude with XML content."""
@@ -160,6 +168,7 @@ class TestKudeGeneration(TransactionCase):
         mock_auto_kude.assert_called_once_with(xml=self.sample_xml, config=ANY)
         mock_kude_obj.output.assert_called_once()
 
+    @requires_pykude
     @patch("pykude.auto_kude")
     def test_generate_kude_stores_pdf(self, mock_auto_kude):
         """_generate_kude stores base64 PDF and filename on the invoice."""
@@ -205,6 +214,7 @@ class TestKudeGeneration(TransactionCase):
         self.assertFalse(move.l10n_py_kude_pdf)
         self.assertFalse(move.l10n_py_kude_filename)
 
+    @requires_pykude
     @patch("pykude.auto_kude")
     def test_generate_kude_decodes_xml_correctly(self, mock_auto_kude):
         """_generate_kude decodes base64 XML before passing to pykude."""
@@ -225,6 +235,7 @@ class TestKudeGeneration(TransactionCase):
 
         mock_auto_kude.assert_called_once_with(xml=xml_with_accents, config=ANY)
 
+    @requires_pykude
     @patch("pykude.auto_kude")
     def test_generate_kude_error_propagates(self, mock_auto_kude):
         """_generate_kude propagates pykude errors."""
@@ -234,6 +245,7 @@ class TestKudeGeneration(TransactionCase):
         with self.assertRaises(ValueError):
             move._generate_kude()
 
+    @requires_pykude
     @patch("pykude.auto_kude")
     def test_process_edi_response_generates_kude(self, mock_auto_kude):
         """_process_edi_response auto-generates KuDE after accepting."""
@@ -262,6 +274,7 @@ class TestKudeGeneration(TransactionCase):
         mock_auto_kude.assert_called_once()
 
     @mute_logger("odoo.addons.l10n_py_edi_base.models.account_move")
+    @requires_pykude
     @patch("pykude.auto_kude")
     def test_process_edi_response_kude_error_non_blocking(self, mock_auto_kude):
         """KuDE generation error should not block EDI acceptance."""
