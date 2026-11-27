@@ -1,0 +1,21 @@
+# License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
+"""Helpers de test compartidos por los módulos l10n_py."""
+
+
+def ensure_tax_group(env, company=None):
+    """Grupo de impuestos del país fiscal de ``company``.
+
+    Los impuestos toman por defecto un grupo del país fiscal de la compañía.
+    Si el plan de cuentas paraguayo no está cargado en ella (la compañía
+    principal ya tiene asientos de los datos demo de otros módulos) ese grupo
+    no existe: se crea para que los tests no dependan del entorno.
+    """
+    company = company or env.company
+    country = company.account_fiscal_country_id or company.country_id
+    group_model = env["account.tax.group"]
+    group = group_model.search(
+        [("company_id", "=", company.id), ("country_id", "=", country.id)], limit=1
+    )
+    return group or group_model.create(
+        {"name": "IVA (tests)", "company_id": company.id}
+    )

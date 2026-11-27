@@ -4,7 +4,7 @@ import logging
 import re
 import secrets
 import string
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from dateutil.relativedelta import relativedelta
 
@@ -295,6 +295,23 @@ class AccountMove(models.Model):
                 move.l10n_py_edi_status = "to_send"
         return res
 
+    def _l10n_py_next_invoice_number(self, auth):
+        """Salta los rangos de numeración inutilizados ante SIFEN."""
+        number = super()._l10n_py_next_invoice_number(auth)
+        ranges = (
+            self.env["l10n_py.number.inutilization"]
+            .sudo()
+            .search([("authorization_id", "=", auth.id), ("state", "=", "accepted")])
+        )
+        moved = True
+        while moved:
+            moved = False
+            for rng in ranges:
+                if rng.number_from <= number <= rng.number_to:
+                    number = rng.number_to + 1
+                    moved = True
+        return number
+
     def _l10n_py_edi_is_applicable(self):
         """¿Este asiento es un Documento Electrónico paraguayo?"""
         self.ensure_one()
@@ -306,6 +323,16 @@ class AccountMove(models.Model):
 
     def _l10n_py_edi_check_not_approved(self, action):
         for move in self:
+            if move.l10n_py_edi_status in ("sent", "processing"):
+                raise UserError(
+                    _(
+                        "El documento %(name)s fue transmitido y SIFEN todavía "
+                        "no respondió: no se puede %(action)s. Consulte el "
+                        "estado primero.",
+                        name=move.display_name,
+                        action=action,
+                    )
+                )
             if move.l10n_py_edi_status in ("accepted", "accepted_obs", "to_cancel"):
                 raise UserError(
                     _(
@@ -395,7 +422,7 @@ class AccountMove(models.Model):
 
     def write(self, vals):
         # Un XML aprobado por SIFEN es un comprobante: no se reemplaza.
-        if vals.get("l10n_py_edi_xml") and not self.env.context.get(
+        if "l10n_py_edi_xml" in vals and not self.env.context.get(
             "l10n_py_edi_replace_xml"
         ):
             for move in self:
@@ -512,7 +539,9 @@ class AccountMove(models.Model):
             doc_type_code = self.l10n_latam_document_type_id.code or "1"
 
         # Datos del timbrado (Grupo B)
-        auth = self.journal_id.l10n_py_authorization_id
+        # El número sale del timbrado del documento: sus datos (y no los del
+        # diario) son los que deben ir en el DE.
+        auth = self.l10n_py_authorization_id or self.journal_id.l10n_py_authorization_id
         timbrado_data = {}
         if auth:
             timbrado_data = {
@@ -528,8 +557,10 @@ class AccountMove(models.Model):
         # Construir estructura de datos según formato requerido
         document_data = {
             "tipoDocumento": int(doc_type_code),
-            "establecimiento": (self.journal_id.l10n_py_establishment or "001"),
-            "punto": self.journal_id.l10n_py_point or "001",
+            "establecimiento": (
+                auth.establishment or self.journal_id.l10n_py_establishment or "001"
+            ),
+            "punto": auth.expedition_point or self.journal_id.l10n_py_point or "001",
             "numero": self._get_edi_sequence_number(),
             **timbrado_data,
             "descripcion": self.name or "",
@@ -603,13 +634,7 @@ class AccountMove(models.Model):
             "baseGravada10": self.l10n_py_base_10,  # F019
             "totalBaseGravada": self.l10n_py_base_total,  # F020
         }
-        if self.l10n_py_amount_total_pyg is not None:
-            document_data["totales"]["totalPYG"] = self.l10n_py_amount_total_pyg  # F023
-        else:
-            # Fallback: use totalOperacion when currency is PYG
-            document_data["totales"]["totalPYG"] = document_data["totales"][
-                "totalOperacion"
-            ]
+        document_data["totales"]["totalPYG"] = self.l10n_py_amount_total_pyg  # F023
 
         return document_data
 
@@ -721,28 +746,29 @@ class AccountMove(models.Model):
 
         if self.invoice_payment_term_id:
             # Es crédito
+            term_lines = self.invoice_payment_term_id.line_ids
+            installments = len(term_lines) > 1
             payment_condition["credito"] = {
-                "tipo": 1,  # 1: Plazo, 2: Cuotas
-                "plazo": (
-                    f"{self.invoice_payment_term_id.line_ids[0].nb_days} días"
-                    if self.invoice_payment_term_id.line_ids
-                    else "0 días"
-                ),
-                "cuotas": len(self.invoice_payment_term_id.line_ids),
+                # 1: Plazo (un vencimiento), 2: Cuotas (varios)
+                "tipo": 2 if installments else 1,
+                "plazo": (f"{term_lines[0].nb_days} días" if term_lines else "0 días"),
+                "cuotas": len(term_lines),
             }
 
-            # Preparar información de cuotas
+            # Cuotas: importes en la precisión de la moneda; la última
+            # absorbe la diferencia de redondeo.
             cuotas = []
-            if self.invoice_date and self.invoice_payment_term_id.line_ids:
-                for line in self.invoice_payment_term_id.line_ids:
+            if self.invoice_date and term_lines:
+                share = self._l10n_py_round(self.amount_total / len(term_lines))
+                remaining = self.amount_total
+                for index, line in enumerate(term_lines, start=1):
                     due_date = self.invoice_date + relativedelta(days=line.nb_days)
+                    amount = remaining if index == len(term_lines) else share
+                    remaining -= amount
                     cuotas.append(
                         {
                             "moneda": self.currency_id.name,
-                            "monto": (
-                                self.amount_total
-                                / len(self.invoice_payment_term_id.line_ids)
-                            ),
+                            "monto": self._l10n_py_round(amount),
                             "vencimiento": due_date.strftime("%Y-%m-%d"),
                         }
                     )
@@ -767,6 +793,7 @@ class AccountMove(models.Model):
 
         for line in self.invoice_line_ids.filtered(
             lambda line: line.display_type not in ("line_section", "line_note")
+            and line.quantity
         ):
             # Afectación y tasa desde account.tax (E731/E734), importes E7/E8
             amounts = self._l10n_py_line_amounts(line)
@@ -774,7 +801,6 @@ class AccountMove(models.Model):
             iva_type = int(amounts["affectation"])
             base_gravada = amounts["base"]
             liquidacion_iva = amounts["iva"]
-            unit_discount = line.price_unit * (line.discount or 0.0) / 100.0
 
             item = {
                 "codigo": (
@@ -803,8 +829,11 @@ class AccountMove(models.Model):
                     getattr(line.product_id, "l10n_py_unit_code", 0) or 77
                 ),  # 77 = UNI
                 "cantidad": line.quantity,
-                "precioUnitario": line.price_unit,
-                "descuento": self._l10n_py_round(unit_discount),  # dDescItem
+                # E721: precio unitario con impuestos incluidos, cualquiera sea
+                # la configuración del impuesto en Odoo
+                "precioUnitario": amounts["unit_price"],
+                "descuento": amounts["unit_discount"],  # dDescItem (por unidad)
+                "totalItem": self._l10n_py_round(amounts["total"]),  # dTotOpeItem
                 "porcentajeDescuento": line.discount or 0.0,  # dPorcDesIt
                 "cambio": 0,
                 "ivaTipo": iva_type,
@@ -1148,8 +1177,6 @@ class AccountMove(models.Model):
         import base64 as b64
 
         xml_b64 = b64.b64encode(xml_string.encode("utf-8"))
-        self.l10n_py_edi_xml = xml_b64
-        self.l10n_py_edi_xml_filename = "preview.xml"
 
         attachment = self.env["ir.attachment"].create(
             {
@@ -1167,8 +1194,9 @@ class AccountMove(models.Model):
         (librería externa que dibuja el KuDE desde el XML firmado)."""
         return self._l10n_py_get_param("l10n_py.kude_engine", "qweb")
 
-    def _l10n_py_render_kude_pykude(self):
-        """Bytes del PDF generado por ``pykude`` desde el XML firmado."""
+    def _l10n_py_render_kude_pykude(self, xml_content=None):
+        """Bytes del PDF generado por ``pykude`` desde el XML firmado (o desde
+        ``xml_content`` en una previsualización)."""
         import base64
 
         self.ensure_one()
@@ -1182,9 +1210,10 @@ class AccountMove(models.Model):
                     "librería o use el motor 'qweb' (parámetro l10n_py.kude_engine)."
                 )
             ) from e
-        if not self.l10n_py_edi_xml:
-            raise UserError(_("No hay XML disponible para generar el KuDE"))
-        xml_content = base64.b64decode(self.l10n_py_edi_xml).decode("utf-8")
+        if not xml_content:
+            if not self.l10n_py_edi_xml:
+                raise UserError(_("No hay XML disponible para generar el KuDE"))
+            xml_content = base64.b64decode(self.l10n_py_edi_xml).decode("utf-8")
         config = KudeFeConfig()
         if self.company_id.logo:
             config.logo = base64.b64decode(self.company_id.logo)
@@ -1216,10 +1245,13 @@ class AccountMove(models.Model):
                 .with_context(discard_logo_check=True)
                 .report_action(self, config=False)
             )
+        xml_content = None
         if not self.l10n_py_edi_xml:
-            # Generate XML first
-            self.action_preview_xml()
-        pdf_bytes = self._l10n_py_render_kude_pykude()
+            self._validate_edi_data()
+            xml_content = self._get_edi_connector().preview_document(
+                self._prepare_edi_document_data()
+            )
+        pdf_bytes = self._l10n_py_render_kude_pykude(xml_content)
 
         attachment = self.env["ir.attachment"].create(
             {
@@ -1243,97 +1275,229 @@ class AccountMove(models.Model):
             raise UserError(_("No hay documentos pendientes de envío."))
         moves._l10n_py_edi_send(raise_on_error=len(moves) == 1)
 
+    SENDABLE_STATUSES = ("draft", "to_send", "error", "rejected")
+
     def _l10n_py_edi_send(self, raise_on_error=False):
         """Envía uno o más DE a través del conector de cada compañía.
 
+        - Solo transmite documentos confirmados y todavía no transmitidos.
         - Valida cada documento (todos los errores juntos).
         - Usa ``send_documents`` (lote) cuando el proveedor lo soporta.
-        - Nunca deja un documento en ``sent`` sin resultado: cualquier
-          excepción de transporte se traduce a ``error`` (reintentable).
+        - El resultado de cada documento se aplica y se confirma (commit) en
+          cuanto llega: un fallo posterior no revierte lo que el proveedor ya
+          aceptó, y una excepción en un documento no afecta a los demás.
+        - Nunca deja un documento en ``sent`` sin resultado.
 
-        :return: dict ``{move: result}`` con los resultados normalizados.
+        :return: dict ``{move: result}`` con los resultados normalizados
+            (``None`` para los documentos que no se transmitieron).
         """
         results = {}
-        for company_moves in self.grouped("company_id").values():
-            connector = company_moves[:1]._get_edi_connector()
+        Connector = self.env["l10n_py.edi.connector"]
+        for company, company_moves in self.grouped("company_id").items():
+            connector = Connector.sudo().search(
+                [("company_id", "=", company.id)], limit=1
+            )
             valid_moves = self.env["account.move"]
             payloads = []
             for move in company_moves:
-                errors = move._l10n_py_check_edi_constraints()
+                results[move] = None
+                if move.l10n_py_edi_status not in self.SENDABLE_STATUSES:
+                    continue
+                if move.state != "posted":
+                    if raise_on_error:
+                        raise UserError(
+                            _("Confirme %s antes de enviarlo a SIFEN.")
+                            % move.display_name
+                        )
+                    continue
+                try:
+                    errors = move._l10n_py_check_edi_constraints()
+                    payload = None if errors else move._prepare_edi_document_data()
+                except UserError as e:
+                    errors, payload = [str(e)], None
                 if errors:
                     move._l10n_py_edi_apply_result(
-                        connector._make_result(
+                        Connector._make_result(
                             "error",
                             errors=[("", e, "provider") for e in errors],
-                            retryable=True,
+                            retryable=False,
                         )
                     )
-                    results[move] = None
                     if raise_on_error:
+                        self._l10n_py_commit_if_possible()
                         raise UserError("\n".join(errors))
                     continue
-                payloads.append(move._prepare_edi_document_data())
+                payloads.append(payload)
                 valid_moves |= move
             if not valid_moves:
                 continue
             valid_moves.write(
                 {"l10n_py_edi_status": "sent", "l10n_py_edi_errors": False}
             )
-            try:
-                if len(valid_moves) > 1 and connector.supports("batch"):
-                    raw_results = connector.send_documents(payloads)
-                else:
-                    raw_results = [connector.send_document(d) for d in payloads]
-            except UserError:
-                raise
-            except Exception as e:
-                _logger.exception("Error enviando DE a %s", connector.provider_type)
-                err = connector._error_result(str(e), code="", source="provider")
+            if len(valid_moves) > 1 and connector.supports("batch"):
+                raw_results = self._l10n_py_call_connector(
+                    connector,
+                    lambda connector=connector, payloads=payloads: (
+                        connector.send_documents(payloads)
+                    ),
+                    len(payloads),
+                )
+                for move, raw in zip(valid_moves, raw_results, strict=True):
+                    results[move] = move._l10n_py_edi_apply_send_result(connector, raw)
+            else:
+                for move, payload in zip(valid_moves, payloads, strict=True):
+                    raw = self._l10n_py_call_connector(
+                        connector,
+                        lambda connector=connector, payload=payload: [
+                            connector.send_document(payload)
+                        ],
+                        1,
+                    )[0]
+                    results[move] = move._l10n_py_edi_apply_send_result(connector, raw)
+            if raise_on_error:
                 for move in valid_moves:
-                    move._l10n_py_edi_apply_result(err)
-                    move._l10n_py_maybe_auto_contingency(connector)
-                    results[move] = err
-                if raise_on_error:
-                    raise UserError(_("Error enviando documento: %s") % e) from e
-                continue
-            for move, raw in zip(valid_moves, raw_results, strict=True):
-                result = self._l10n_py_normalize_result(raw)
-                move._l10n_py_edi_apply_result(result)
-                move._l10n_py_maybe_auto_contingency(connector)
-                results[move] = result
-                if raise_on_error and result["status"] in ("rejected", "error"):
-                    # el estado y los errores deben sobrevivir al rollback del
-                    # UserError que ve el usuario
-                    self._l10n_py_commit_if_possible()
-                    raise UserError(
-                        _("SIFEN/%(provider)s rechazó el documento:\n%(errors)s")
-                        % {
-                            "provider": connector.provider_type,
-                            "errors": move.l10n_py_edi_errors or result.get("error"),
-                        }
-                    )
+                    result = results[move]
+                    if result["status"] in ("rejected", "error"):
+                        raise UserError(
+                            _("SIFEN/%(provider)s rechazó el documento:\n%(errors)s")
+                            % {
+                                "provider": connector.provider_type,
+                                "errors": move.l10n_py_edi_errors
+                                or result.get("error"),
+                            }
+                        )
         return results
+
+    @api.model
+    def _l10n_py_call_connector(self, connector, func, count):
+        """Llama al conector y garantiza ``count`` resultados: una excepción se
+        convierte en un error **incierto** (pudo haberse transmitido), que no
+        dispara la contingencia automática."""
+        try:
+            raw_results = list(func())
+            if len(raw_results) != count:
+                raise ValueError(
+                    f"El conector devolvió {len(raw_results)} resultados para "
+                    f"{count} documentos"
+                )
+            return raw_results
+        except Exception as e:  # noqa: BLE001 - cualquier fallo del conector
+            _logger.exception("Error enviando DE a %s", connector.provider_type)
+            results = []
+            for _i in range(count):
+                err = connector._error_result(
+                    str(e), code="", source="provider", retryable=False
+                )
+                err["uncertain"] = True
+                results.append(err)
+            return results
+
+    def _l10n_py_edi_apply_send_result(self, connector, raw):
+        """Aplica el resultado de un envío y lo confirma de inmediato."""
+        self.ensure_one()
+        result = self._l10n_py_normalize_result(raw)
+        try:
+            with self.env.cr.savepoint():
+                self._l10n_py_edi_apply_result(result)
+        except Exception as e:  # noqa: BLE001 - el proveedor ya respondió
+            _logger.exception(
+                "No se pudo registrar el resultado EDI de %s", self.display_name
+            )
+            doc = (result["result"].get("deList") or [{}])[0]
+            vals = {
+                "l10n_py_edi_status": result["status"],
+                "l10n_py_edi_message": _(
+                    "El proveedor respondió pero no se pudo registrar el "
+                    "resultado completo: %s"
+                )
+                % e,
+                "l10n_py_edi_errors": self._l10n_py_format_errors(result.get("errors"))
+                or str(e),
+            }
+            for key, field in (
+                ("cdc", "l10n_py_cdc"),
+                ("protocol", "l10n_py_edi_protocol"),
+            ):
+                if doc.get(key):
+                    vals[field] = doc[key]
+            if result["status"] in ("accepted", "accepted_obs"):
+                vals["l10n_py_edi_approval_date"] = fields.Datetime.now()
+            self.write(vals)
+        self._l10n_py_maybe_auto_contingency(connector, result)
+        self._l10n_py_commit_if_possible()
+        return result
 
     def _l10n_py_external_number_vals(self, number):
         """Proveedores que asignan la numeración (Sifende): alinea el número
-        del documento con el que quedó en el CDC. Devuelve vals para write."""
+        del documento con el que quedó en el CDC. Devuelve vals para write.
+
+        Si otro documento todavía no transmitido tiene ese número, se
+        intercambian (el otro toma el que deja este). Si el otro ya fue
+        transmitido no se puede renumerar: se conserva el número de Odoo y se
+        deja constancia en el chatter.
+        """
         self.ensure_one()
         digits = "".join(filter(str.isdigit, str(number)))[-7:]
         if not digits:
             return {}
         new_number = int(digits)
-        if new_number == (self.l10n_py_invoice_number or 0):
+        old_number = self.l10n_py_invoice_number or 0
+        if new_number == old_number:
             return {}
+        new_str, old_str = digits.zfill(7), str(old_number).zfill(7)
+        other = self.search(
+            [
+                ("l10n_py_authorization_id", "=", self.l10n_py_authorization_id.id),
+                ("l10n_py_invoice_number", "=", new_number),
+                ("id", "!=", self.id),
+            ],
+            limit=1,
+        )
+        if other and other.l10n_py_edi_status not in self.SENDABLE_STATUSES:
+            self.message_post(
+                body=_(
+                    "El proveedor emitió este documento con el número %(new)s, "
+                    "que en Odoo pertenece a %(other)s (ya transmitido). Se "
+                    "conserva el número %(old)s: revise la numeración."
+                )
+                % {"new": new_str, "other": other.display_name, "old": old_str}
+            )
+            return {}
+        if other:
+            # liberar el número (NULL no viola la unicidad) y dárselo a este
+            self.env.cr.execute(
+                "UPDATE account_move SET l10n_py_invoice_number = NULL WHERE id = %s",
+                (other.id,),
+            )
+            other.invalidate_recordset(["l10n_py_invoice_number"])
+            # el nombre también es único: se libera antes de dárselo a este
+            other_name = other.name
+            other.write({"name": f"{other_name} ~"})
+            self.env.flush_all()
         vals = {"l10n_py_invoice_number": new_number}
-        old = str(self.l10n_py_invoice_number or "").zfill(7)
-        if self.name and self.l10n_py_invoice_number and old in self.name:
-            vals["name"] = self.name.replace(old, digits.zfill(7))
+        if self.name and old_number and old_str in self.name:
+            vals["name"] = self.name.replace(old_str, new_str)
         self.message_post(
             body=_(
                 "Numeración asignada por el proveedor: %(new)s (Odoo tenía %(old)s)."
             )
-            % {"new": digits.zfill(7), "old": old}
+            % {"new": new_str, "old": old_str}
         )
+        if other:
+            self.write(vals)
+            self.env.flush_all()
+            other_vals = {"l10n_py_invoice_number": old_number, "name": other_name}
+            if other_name and new_str in other_name and old_number:
+                other_vals["name"] = other_name.replace(new_str, old_str)
+            other.write(other_vals)
+            other.message_post(
+                body=_(
+                    "Renumerado a %(old)s: el proveedor asignó el número %(new)s "
+                    "a %(move)s."
+                )
+                % {"old": old_str, "new": new_str, "move": self.display_name}
+            )
+            return {}
         return vals
 
     @api.model
@@ -1479,7 +1643,7 @@ class AccountMove(models.Model):
             # aunque SIFEN todavía no haya respondido.
             if de_data.get("qr"):
                 vals["l10n_py_qr_string"] = de_data["qr"]
-            if de_data.get("xml") and not self.l10n_py_edi_xml:
+            if de_data.get("xml"):
                 vals.update(
                     self._l10n_py_prepare_xml_vals(
                         de_data["xml"], cdc=vals.get("l10n_py_cdc")
@@ -1522,9 +1686,11 @@ class AccountMove(models.Model):
                 dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
             except ValueError:
                 return False
-        if dt.tzinfo is not None:
-            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
-        return dt
+        if dt.tzinfo is None:
+            # SIFEN informa dFecProc sin zona, en hora oficial de Paraguay
+            # (UTC-3 fijo desde octubre de 2024)
+            dt = dt.replace(tzinfo=timezone(timedelta(hours=-3)))
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
 
     def _l10n_py_prepare_xml_vals(self, xml, cdc=None):
         """Valores para persistir el XML firmado devuelto por el proveedor."""
@@ -1568,38 +1734,90 @@ class AccountMove(models.Model):
         ):
             connector = move._get_edi_connector()
             ref = move.l10n_py_edi_batch_id or move.l10n_py_cdc
+            if move.l10n_py_edi_status == "to_cancel":
+                # la cancelación es del documento: el lote en el que viajó
+                # no dice nada sobre el evento
+                ref = move.l10n_py_cdc
             if not ref:
                 continue
-            try:
-                raw = connector.check_status(ref)
-            except Exception as e:
-                _logger.warning(
-                    "Error consultando estado de %s: %s", move.display_name, e
+            result = move._l10n_py_query_status(connector, ref)
+            if (
+                result is not None
+                and result.get("not_found")
+                and move.l10n_py_cdc
+                and ref != move.l10n_py_cdc
+            ):
+                # El lote ya no existe en el proveedor: antes de decidir se
+                # pregunta por el documento (pudo haberse aprobado igual).
+                result = move._l10n_py_query_status(connector, move.l10n_py_cdc)
+            if (
+                result is not None
+                and result.get("not_found")
+                and move.l10n_py_edi_status in ("sent", "processing")
+            ):
+                # SIFEN confirma que nunca recibió el documento (el envío se
+                # cortó antes de llegar): vuelve a quedar para reenviar.
+                move._l10n_py_edi_apply_result(
+                    dict(result, status="error", retryable=True)
                 )
                 continue
-            result = move._l10n_py_select_document_result(
-                self._l10n_py_normalize_result(raw)
-            )
+            if result is None or result["status"] == "error":
+                # La consulta falló o no trae este documento: sigue pendiente
+                # y se volverá a consultar. Nunca se pasa a "error" un DE ya
+                # transmitido por un problema al preguntar por él.
+                _logger.info(
+                    "Consulta de estado sin resultado para %s: %s",
+                    move.display_name,
+                    result and result.get("error"),
+                )
+                continue
             if move.l10n_py_edi_status == "to_cancel":
-                move._l10n_py_edi_apply_cancel_result(result)
+                move._l10n_py_edi_apply_cancel_poll(result)
             elif result["status"] != "processing" or result["result"].get("deList"):
                 move._l10n_py_edi_apply_result(result)
+                docs = result["result"].get("deList") or []
+                if (
+                    move.l10n_py_edi_status in ("accepted", "accepted_obs")
+                    and docs
+                    and docs[0].get("cancelled")
+                ):
+                    # aprobado y luego cancelado por fuera de Odoo (consola
+                    # del proveedor): se refleja la cancelación
+                    move._l10n_py_edi_apply_cancel_result(
+                        self.env["l10n_py.edi.connector"]._make_result(
+                            "accepted", documents=docs[:1]
+                        )
+                    )
+
+    def _l10n_py_query_status(self, connector, ref):
+        """Consulta ``ref`` (lote o CDC) y devuelve el resultado de este
+        asiento, o ``None`` si la consulta falló o no lo incluye."""
+        self.ensure_one()
+        try:
+            raw = connector.check_status(ref)
+        except Exception as e:
+            _logger.warning("Error consultando estado de %s: %s", self.display_name, e)
+            return None
+        return self._l10n_py_select_document_result(self._l10n_py_normalize_result(raw))
 
     def _l10n_py_select_document_result(self, result):
         """Reduce el resultado de un lote al documento de este asiento.
 
         Los conectores con lote devuelven en ``deList`` un elemento por DE,
         cada uno con su propio ``status``; se conserva solo el que coincide
-        con el CDC del asiento y su estado pasa a ser el del resultado. Si no
-        hay coincidencia (lote aún en proceso) se devuelve tal cual.
+        con el CDC del asiento y su estado pasa a ser el del resultado. Si el
+        lote trae varios documentos y ninguno es el de este asiento devuelve
+        ``None``: nunca se aplica el resultado de otro documento.
         """
         self.ensure_one()
         docs = result.get("result", {}).get("deList") or []
-        if len(docs) <= 1 or not self.l10n_py_cdc:
+        if len(docs) <= 1:
             return result
-        match = [d for d in docs if d.get("cdc") == self.l10n_py_cdc]
+        match = [
+            d for d in docs if self.l10n_py_cdc and d.get("cdc") == self.l10n_py_cdc
+        ]
         if not match:
-            return result
+            return None
         doc = match[0]
         status = doc.get("status") or result["status"]
         errors = [
@@ -1723,6 +1941,45 @@ class AccountMove(models.Model):
             )
         return event
 
+    def _l10n_py_edi_apply_cancel_poll(self, result):
+        """Resuelve una cancelación en proceso a partir de la consulta del DE.
+
+        La consulta devuelve el estado del **documento**, no el del evento:
+        solo se da por cancelado si el conector informa explícitamente que el
+        DE está cancelado (``cancelled`` en el documento o en el resultado).
+        Si el DE sigue aprobado la cancelación continúa pendiente; pasado un
+        día del plazo legal se da por no confirmada y el documento vuelve a
+        aprobado.
+        """
+        self.ensure_one()
+        docs = result["result"].get("deList") or []
+        doc = docs[0] if docs else {}
+        Connector = self.env["l10n_py.edi.connector"]
+        if doc.get("cancelled") or result.get("cancelled"):
+            self._l10n_py_edi_apply_cancel_result(
+                Connector._make_result("accepted", documents=[doc])
+            )
+            return
+        if result["status"] not in ("accepted", "accepted_obs"):
+            return
+        deadline = self._l10n_py_cancel_deadline()
+        if deadline and fields.Datetime.now() > deadline + relativedelta(hours=24):
+            self._l10n_py_edi_apply_cancel_result(
+                Connector._make_result(
+                    "rejected",
+                    errors=[
+                        (
+                            "",
+                            _(
+                                "SIFEN no confirmó la cancelación dentro del plazo: "
+                                "el documento sigue aprobado."
+                            ),
+                            "provider",
+                        )
+                    ],
+                )
+            )
+
     def _l10n_py_on_event_result(self, event, result):
         """Aplica al documento el resultado de un evento (``l10n_py.edi.event``)."""
         self.ensure_one()
@@ -1783,9 +2040,22 @@ class AccountMove(models.Model):
             move.message_post(body=_("Documento pasado a contingencia: %s") % motive)
         return True
 
-    def _l10n_py_maybe_auto_contingency(self, connector):
+    def _l10n_py_maybe_auto_contingency(self, connector, result=None):
         """Tras un error de transporte, pasa a contingencia si la compañía lo
-        tiene activado y el proveedor lo soporta."""
+        tiene activado y el proveedor lo soporta.
+
+        Nunca cuando el envío es **incierto** (timeout de lectura o excepción
+        después de transmitir): SIFEN pudo haber aprobado el documento y la
+        contingencia cambia el CDC, lo que emitiría el mismo número dos veces.
+        """
+        if result is not None and (
+            result.get("uncertain")
+            or any(
+                str(e.get("code") or "").upper().endswith("TIMEOUT")
+                for e in result.get("errors") or []
+            )
+        ):
+            return
         for move in self:
             if (
                 move.company_id.l10n_py_edi_auto_contingency
@@ -1802,6 +2072,22 @@ class AccountMove(models.Model):
         self.ensure_one()
         status = result["status"]
         errors = self._l10n_py_format_errors(result.get("errors"))
+        if status != "processing":
+            # el evento que quedó "enviado" se resuelve junto con el documento
+            self.env["l10n_py.edi.event"].sudo().search(
+                [
+                    ("move_id", "=", self.id),
+                    ("event_type", "=", "cancel"),
+                    ("state", "=", "sent"),
+                ]
+            ).write(
+                {
+                    "state": "accepted"
+                    if status in ("accepted", "accepted_obs")
+                    else "rejected",
+                    "errors": errors or False,
+                }
+            )
         if status in ("accepted", "accepted_obs"):
             self.write(
                 {
@@ -1905,18 +2191,22 @@ class AccountMove(models.Model):
         limit = limit or int(self._l10n_py_get_param("l10n_py.cron_batch_size", 50))
         contingency_docs = self.search(
             [
-                ("l10n_py_edi_status", "=", "to_send"),
                 ("l10n_py_emission_type", "=", "2"),
                 ("state", "=", "posted"),
+                "|",
+                ("l10n_py_edi_status", "=", "to_send"),
+                "&",
+                ("l10n_py_edi_status", "=", "error"),
+                ("l10n_py_edi_retryable", "=", True),
             ],
             order="l10n_py_transmission_deadline asc",
             limit=limit,
         )
         for doc in contingency_docs:
             try:
-                # savepoint: un fallo no arrastra a los demás documentos
-                with self.env.cr.savepoint():
-                    doc._l10n_py_edi_send()
+                # sin savepoint: el envío aísla cada documento y confirma
+                # (commit) su resultado
+                doc._l10n_py_edi_send()
             except Exception:
                 _logger.exception("Error reenviando contingencia %s", doc.display_name)
 

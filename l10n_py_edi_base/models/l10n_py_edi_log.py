@@ -50,6 +50,13 @@ class EDILog(models.Model):
 
     cdc = fields.Char(string="CDC", index=True, help="Código de Control del documento")
 
+    company_id = fields.Many2one(
+        "res.company",
+        string="Compañía",
+        index=True,
+        help="Compañía del conector o del documento que originó la operación.",
+    )
+
     # ============== PROVEDOR EDI ==============
 
     provider = fields.Char(
@@ -211,6 +218,7 @@ class EDILog(models.Model):
             if document:
                 log_vals["document_id"] = document.id
                 log_vals["cdc"] = getattr(document, "l10n_py_cdc", False)
+                log_vals["company_id"] = document.company_id.id
 
             # Dados da requisição
             if request_data:

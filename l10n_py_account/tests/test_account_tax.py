@@ -1,10 +1,13 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 from odoo.tests import TransactionCase, tagged
 
+from .common import ensure_tax_group
+
 
 @tagged("post_install", "-at_install", "l10n_py")
 class TestAccountTaxSifen(TransactionCase):
     def _tax(self, amount, **vals):
+        ensure_tax_group(self.env)
         return self.env["account.tax"].create(
             {
                 "name": f"IVA {amount}",
