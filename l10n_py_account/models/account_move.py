@@ -4,6 +4,7 @@ from num2words import num2words
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import float_round
 
 
 class AccountMove(models.Model):
@@ -162,14 +163,21 @@ class AccountMove(models.Model):
     l10n_py_exchange_rate = fields.Float(
         string="Tipo de Cambio",
         digits=(16, 4),
-        help="Tipo de cambio a guaraníes (PYG) para facturación en moneda extranjera",
+        help="Tipo de cambio a guaraníes (PYG) para facturación en moneda "
+        "extranjera. Vacío: se usa la cotización cargada en Odoo.",
+    )
+
+    l10n_py_pyg_currency_id = fields.Many2one(
+        "res.currency",
+        string="Guaraní",
+        compute="_compute_l10n_py_pyg_currency_id",
     )
 
     l10n_py_amount_total_pyg = fields.Monetary(
         string="Total en Guaraníes (F023)",
         compute="_compute_l10n_py_total_pyg",
         store=True,
-        currency_field="currency_id",
+        currency_field="l10n_py_pyg_currency_id",
         help="Total de la operación en guaraníes (SIFEN F023)",
     )
 
@@ -440,19 +448,53 @@ class AccountMove(models.Model):
                 (move.amount_total or 0.0) - total_operation
             )
 
-    @api.depends("amount_total", "l10n_py_exchange_rate", "currency_id")
+    def _compute_l10n_py_pyg_currency_id(self):
+        self.l10n_py_pyg_currency_id = self.env.ref("base.PYG")
+
+    def _l10n_py_get_exchange_rate(self):
+        """Guaraníes por unidad de la moneda del documento.
+
+        El tipo de cambio cargado a mano manda; si está vacío se usa la
+        cotización de Odoo. Devuelve 0 si no hay ninguna (o si el documento ya
+        está en guaraníes), para no informar un cambio inventado.
+        """
+        self.ensure_one()
+        currency = self.currency_id
+        if not currency or currency.name == "PYG":
+            return 0.0
+        if self.l10n_py_exchange_rate > 0:
+            return self.l10n_py_exchange_rate
+        company_currency = self.company_id.currency_id
+        if company_currency.name == "PYG" and self.invoice_currency_rate:
+            rate = 1 / self.invoice_currency_rate
+        else:
+            rate = currency._get_conversion_rate(
+                currency,
+                self.env.ref("base.PYG"),
+                self.company_id,
+                self.invoice_date or fields.Date.context_today(self),
+            )
+        # Odoo devuelve 1 cuando la moneda no tiene cotización cargada
+        return 0.0 if rate == 1.0 else round(rate, 4)
+
+    @api.depends(
+        "amount_total",
+        "l10n_py_exchange_rate",
+        "currency_id",
+        "invoice_currency_rate",
+        "invoice_date",
+    )
     def _compute_l10n_py_total_pyg(self):
         """Total en guaraníes (F023): el total del documento si ya está en
         guaraníes, o convertido con el tipo de cambio si es moneda extranjera."""
         for move in self:
-            if move.l10n_py_exchange_rate and move.l10n_py_exchange_rate > 0:
-                move.l10n_py_amount_total_pyg = (
-                    move.amount_total * move.l10n_py_exchange_rate
-                )
-            elif move.currency_id.name == "PYG":
+            if move.currency_id.name == "PYG":
                 move.l10n_py_amount_total_pyg = move.amount_total
             else:
-                move.l10n_py_amount_total_pyg = 0.0
+                move.l10n_py_amount_total_pyg = float_round(
+                    move.amount_total * move._l10n_py_get_exchange_rate(),
+                    precision_digits=0,
+                )
 
     @api.depends("amount_total", "currency_id")
     def _compute_l10n_py_amount_total_words(self):

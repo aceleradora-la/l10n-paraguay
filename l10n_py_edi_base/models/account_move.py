@@ -40,7 +40,7 @@ class AccountMove(models.Model):
             ("10", "Compra de productos"),
             ("11", "Compra de servicios"),
             ("12", "Venta de crédito fiscal"),
-            ("13", "Compra de crédito fiscal"),
+            ("13", "Muestras médicas (Art. 3 RG 24/2014)"),
         ],
         string="Tipo de Transacción",
         required=True,
@@ -186,6 +186,23 @@ class AccountMove(models.Model):
         help="Tipo de pago para condición contado (E606)",
     )
 
+    # Nota de crédito / débito (Grupo E — gCamNCDE)
+    l10n_py_ncde_motive = fields.Selection(
+        [
+            ("1", "Devolución y ajuste de precios"),
+            ("2", "Devolución"),
+            ("3", "Descuento"),
+            ("4", "Bonificación"),
+            ("5", "Crédito incobrable"),
+            ("6", "Recupero de costo"),
+            ("7", "Recupero de gasto"),
+            ("8", "Ajuste de precio"),
+        ],
+        string="Motivo de Emisión (E401)",
+        default="1",
+        help="Motivo de la nota de crédito o débito electrónica",
+    )
+
     # Campos AFE — Autofactura Electrónica (Grupo E — gCamAE)
     l10n_py_afe_constancia_type = fields.Selection(
         [("1", "No contribuyente"), ("2", "Microproductor")],
@@ -198,6 +215,11 @@ class AccountMove(models.Model):
     l10n_py_afe_constancia_control = fields.Char(
         string="Número de Control (EA005)",
         size=20,
+    )
+    l10n_py_afe_vendor_nature = fields.Selection(
+        [("1", "No contribuyente"), ("2", "Extranjero")],
+        string="Naturaleza del Vendedor (E301)",
+        default="1",
     )
     l10n_py_afe_vendor_doc_type = fields.Selection(
         [
@@ -230,6 +252,11 @@ class AccountMove(models.Model):
     l10n_py_afe_vendor_city = fields.Integer(
         string="Ciudad Vendedor (EA016)",
     )
+    l10n_py_afe_vendor_city_name = fields.Char(
+        string="Nombre Ciudad Vendedor",
+        help="Nombre de la ciudad tal como figura en el catálogo de SIFEN. "
+        "Vacío: se busca por código en las ciudades cargadas.",
+    )
     l10n_py_afe_provision_address = fields.Char(
         string="Dirección Provisión (EA018)",
     )
@@ -241,6 +268,11 @@ class AccountMove(models.Model):
     )
     l10n_py_afe_provision_city = fields.Integer(
         string="Ciudad Provisión (EA023)",
+    )
+    l10n_py_afe_provision_city_name = fields.Char(
+        string="Nombre Ciudad Provisión",
+        help="Nombre de la ciudad tal como figura en el catálogo de SIFEN. "
+        "Vacío: se busca por código en las ciudades cargadas.",
     )
 
     # Campo auxiliar para visibilidad en la vista
@@ -254,11 +286,39 @@ class AccountMove(models.Model):
             ("1", "Traslado por venta"),
             ("2", "Traslado por consignación"),
             ("3", "Traslado por exportación"),
-            ("4", "Traslado por importación"),
-            ("5", "Traslado entre locales"),
-            ("6", "Otros"),
+            ("4", "Traslado por compra"),
+            ("5", "Importación"),
+            ("6", "Traslado por devolución"),
+            ("7", "Traslado entre locales de la empresa"),
+            ("8", "Traslado de bienes por transformación"),
+            ("9", "Traslado de bienes para reparación"),
+            ("10", "Traslado por emisor móvil"),
+            ("11", "Exhibición o demostración"),
+            ("12", "Participación en ferias"),
+            ("13", "Traslado de encomienda"),
+            ("14", "Decomiso"),
+            ("99", "Otro"),
         ],
         string="Motivo de Remisión (E501)",
+    )
+    l10n_py_nre_motive_description = fields.Char(
+        string="Descripción del Motivo (E502)",
+        help="Obligatoria cuando el motivo es Otro",
+    )
+    l10n_py_nre_responsible = fields.Selection(
+        [
+            ("1", "Emisor de la factura"),
+            ("2", "Poseedor de la factura y bienes"),
+            ("3", "Empresa transportista"),
+            ("4", "Despachante de aduanas"),
+            ("5", "Agente de transporte o intermediario"),
+        ],
+        string="Responsable de la Remisión (E503)",
+        default="1",
+    )
+    l10n_py_nre_km = fields.Integer(
+        string="Kilómetros Estimados (E505)",
+        help="Kilómetros estimados de recorrido",
     )
 
     l10n_py_nre_estimated_invoice_date = fields.Date(
@@ -575,7 +635,7 @@ class AccountMove(models.Model):
             "tipoImpuesto": 1,  # IVA
             "moneda": self.currency_id.name,
             "condicionTipoCambio": int(self.l10n_py_exchange_rate_condition or "1"),
-            "tipoCambio": self.l10n_py_exchange_rate or 0,
+            "tipoCambio": self._l10n_py_get_exchange_rate(),
             "receiptId": (self.l10n_py_receipt_id or f"{self.company_id.id}-{self.id}"),
             "codigoSeguridadAleatorio": self.l10n_py_security_code,
             "cliente": self._prepare_customer_data(),
@@ -597,13 +657,17 @@ class AccountMove(models.Model):
         if self.l10n_py_associated_document_ids:
             document_data["documentosAsociados"] = self._prepare_associated_documents()
 
+        # Motivo de la nota de crédito / débito
+        if doc_type_code in ("5", "6"):
+            document_data["motivoEmision"] = int(self.l10n_py_ncde_motive or "1")
+
         # Campos NRE (tipo=7)
-        doc_type_code = "1"
-        if self.l10n_latam_document_type_id:
-            doc_type_code = self.l10n_latam_document_type_id.code or "1"
         if doc_type_code == "7":
             document_data["remision"] = {
                 "motivo": int(self.l10n_py_nre_motive or "1"),
+                "motivoDescripcion": self.l10n_py_nre_motive_description or "",
+                "responsable": int(self.l10n_py_nre_responsible or "1"),
+                "kilometros": self.l10n_py_nre_km,
             }
             if self.l10n_py_nre_estimated_invoice_date:
                 document_data["remision"]["fechaEstimada"] = (
@@ -613,6 +677,9 @@ class AccountMove(models.Model):
         # Campos AFE (tipo=4) — Autofactura Electrónica
         if doc_type_code == "4":
             document_data["autofactura"] = self._prepare_autofactura_data()
+            # El receptor de una autofactura es la propia empresa; el vendedor
+            # va en el grupo gCamAE.
+            document_data["cliente"] = self._l10n_py_prepare_afe_receiver_data()
 
         # Transporte (tipo=7 — NRE)
         if doc_type_code == "7" and self.l10n_py_transport_id:
@@ -734,6 +801,36 @@ class AccountMove(models.Model):
                 customer_data["documentoNumero"] = partner.l10n_py_doc_number
 
         return customer_data
+
+    def _l10n_py_prepare_afe_receiver_data(self):
+        """Receptor de la autofactura: la empresa emisora, como contribuyente."""
+        company = self.company_id
+        data = self._prepare_customer_data(company.partner_id)
+        data.update(
+            {
+                "naturalezaReceptor": "1",
+                "tipoOperacion": "2",
+                "contribuyente": True,
+                "ruc": company.l10n_py_ruc or "",
+                "dvReceptor": company.l10n_py_dv or "",
+            }
+        )
+        data.pop("documentoTipo", None)
+        data.pop("documentoNumero", None)
+        return data
+
+    def _l10n_py_city_name(self, code, name=False):
+        """Nombre de una ciudad: el cargado a mano o el de su código."""
+        if name or not code:
+            return name or ""
+        city = self.env["res.city"].search(
+            [
+                ("country_id.code", "=", "PY"),
+                ("l10n_py_code", "in", [str(code), str(code).zfill(4)]),
+            ],
+            limit=1,
+        )
+        return city.name or ""
 
     def _prepare_payment_condition(self):
         """Preparar condición de pago"""
@@ -863,6 +960,8 @@ class AccountMove(models.Model):
             data["condicionNegociacion"] = t.incoterm
         if t.manifest_number:
             data["numeroManifiesto"] = t.manifest_number
+        if t.import_clearance_number:
+            data["numeroDespachoImportacion"] = t.import_clearance_number
         if t.transport_start_date:
             data["fechaInicio"] = t.transport_start_date.strftime("%Y-%m-%d")
         if t.transport_end_date:
@@ -876,6 +975,9 @@ class AccountMove(models.Model):
                 "departamento": t.departure_department or 0,
                 "distrito": t.departure_district or 0,
                 "ciudad": t.departure_city or 0,
+                "ciudadDescripcion": self._l10n_py_city_name(
+                    t.departure_city, t.departure_city_name
+                ),
             }
 
         # Transporter
@@ -885,8 +987,12 @@ class AccountMove(models.Model):
                 "nombre": t.transporter_name,
                 "ruc": t.transporter_ruc or "",
                 "dv": t.transporter_dv or "",
+                "documentoTipo": int(t.transporter_doc_type or 0),
+                "documentoNumero": t.transporter_doc_number or "",
+                "direccion": t.transporter_address or "",
                 "choferDocumento": t.driver_doc_number or "",
                 "choferNombre": t.driver_name or "",
+                "choferDireccion": t.driver_address or "",
             }
 
         # Vehicles
@@ -895,6 +1001,7 @@ class AccountMove(models.Model):
                 {
                     "tipo": v.vehicle_type,
                     "marca": v.brand,
+                    "tipoIdentificacion": int(v.identification_type or "2"),
                     "numero": v.plate_number,
                 }
                 for v in t.vehicle_ids
@@ -909,6 +1016,7 @@ class AccountMove(models.Model):
                     "departamento": d.department,
                     "distrito": d.district or 0,
                     "ciudad": d.city,
+                    "ciudadDescripcion": self._l10n_py_city_name(d.city, d.city_name),
                 }
                 for d in t.delivery_ids
             ]
@@ -921,6 +1029,7 @@ class AccountMove(models.Model):
             "tipoConstancia": int(self.l10n_py_afe_constancia_type or "1"),
             "numeroConstancia": self.l10n_py_afe_constancia_number or "",
             "numeroControl": self.l10n_py_afe_constancia_control or "",
+            "naturalezaVendedor": int(self.l10n_py_afe_vendor_nature or "1"),
             "tipoDocumentoVendedor": int(self.l10n_py_afe_vendor_doc_type or "1"),
             "numeroDocumentoVendedor": self.l10n_py_afe_vendor_doc_number or "",
             "nombreVendedor": self.l10n_py_afe_vendor_name or "",
@@ -929,10 +1038,16 @@ class AccountMove(models.Model):
             "departamentoVendedor": self.l10n_py_afe_vendor_department or 0,
             "distritoVendedor": self.l10n_py_afe_vendor_district or 0,
             "ciudadVendedor": self.l10n_py_afe_vendor_city or 0,
+            "ciudadVendedorDescripcion": self._l10n_py_city_name(
+                self.l10n_py_afe_vendor_city, self.l10n_py_afe_vendor_city_name
+            ),
             "direccionProvision": self.l10n_py_afe_provision_address or "",
             "departamentoProvision": self.l10n_py_afe_provision_department or 0,
             "distritoProvision": self.l10n_py_afe_provision_district or 0,
             "ciudadProvision": self.l10n_py_afe_provision_city or 0,
+            "ciudadProvisionDescripcion": self._l10n_py_city_name(
+                self.l10n_py_afe_provision_city, self.l10n_py_afe_provision_city_name
+            ),
         }
 
     def _get_edi_sequence_number(self):
@@ -1037,8 +1152,8 @@ class AccountMove(models.Model):
                             "exceder el mes siguiente al de emisión."
                         )
                     )
-            # Motivo "5" (entre locales) → RUC receptor = RUC emissor
-            if self.l10n_py_nre_motive == "5":
+            # Motivo "7" (entre locales) → RUC receptor = RUC emissor
+            if self.l10n_py_nre_motive == "7":
                 partner_ruc = self.partner_id.l10n_py_ruc or ""
                 company_ruc = self.company_id.l10n_py_ruc or ""
                 if partner_ruc != company_ruc:
@@ -1049,6 +1164,160 @@ class AccountMove(models.Model):
                         )
                     )
 
+        return errors
+
+    def _l10n_py_missing(self, record, prefix, required):
+        """Un error por cada campo de ``required`` vacío en ``record``."""
+        return [
+            _("%(prefix)s: falta %(field)s.", prefix=prefix, field=desc)
+            for name, desc in required.items()
+            if not record[name]
+        ]
+
+    def _l10n_py_check_afe_sifen_data(self):
+        """Datos que SIFEN exige en la autofactura (gCamAE y constancia)."""
+        prefix = _("Autofactura")
+        errors = self._l10n_py_missing(
+            self,
+            prefix,
+            {
+                "l10n_py_afe_vendor_doc_type": _("el tipo de documento del vendedor"),
+                "l10n_py_afe_vendor_department": _("el departamento del vendedor"),
+                "l10n_py_afe_vendor_city": _("la ciudad del vendedor"),
+                "l10n_py_afe_provision_address": _("la dirección de provisión"),
+                "l10n_py_afe_provision_department": _("el departamento de provisión"),
+                "l10n_py_afe_provision_city": _("la ciudad de provisión"),
+            },
+        )
+        for code, name in (
+            (self.l10n_py_afe_vendor_city, self.l10n_py_afe_vendor_city_name),
+            (self.l10n_py_afe_provision_city, self.l10n_py_afe_provision_city_name),
+        ):
+            errors += self._l10n_py_check_city_name(prefix, code, name)
+        numbers = self.l10n_py_associated_document_ids.mapped("constancia_number")
+        if any(number and not re.fullmatch(r"\d{11}", number) for number in numbers):
+            errors.append(
+                _("Autofactura: el número de constancia debe tener 11 dígitos.")
+            )
+        control = self.l10n_py_afe_constancia_control
+        if control and not re.fullmatch(r"[0-9A-Za-z-]{8}", control):
+            errors.append(
+                _("Autofactura: el número de control debe tener 8 caracteres.")
+            )
+        return errors
+
+    def _l10n_py_check_city_name(self, prefix, code, name):
+        if code and not self._l10n_py_city_name(code, name):
+            return [
+                _(
+                    "%(prefix)s: indique el nombre de la ciudad de código %(code)s.",
+                    prefix=prefix,
+                    code=code,
+                )
+            ]
+        return []
+
+    def _l10n_py_check_nre_sifen_data(self):
+        """Datos que SIFEN exige en la remisión (gCamNRE y gTransp)."""
+        prefix = _("Nota de Remisión")
+        errors = []
+        if not 1 <= self.l10n_py_nre_km <= 99999:
+            errors.append(
+                _("Nota de Remisión: indique los kilómetros estimados (1 a 99999).")
+            )
+        if (
+            self.l10n_py_nre_motive == "99"
+            and len(self.l10n_py_nre_motive_description or "") < 5
+        ):
+            errors.append(
+                _("Nota de Remisión: describa el motivo (al menos 5 caracteres).")
+            )
+        transport = self.l10n_py_transport_id
+        if not transport:
+            errors.append(_("Nota de Remisión: faltan los datos de transporte."))
+            return errors
+        required = {
+            "transport_type": _("el tipo de transporte"),
+            "freight_responsibility": _("el responsable del flete"),
+            "transport_start_date": _("la fecha de inicio del traslado"),
+            "transport_end_date": _("la fecha de fin del traslado"),
+            "departure_address": _("la dirección de salida"),
+            "departure_department": _("el departamento de salida"),
+            "departure_city": _("la ciudad de salida"),
+            "delivery_ids": _("el punto de entrega"),
+            "vehicle_ids": _("el vehículo"),
+            "transporter_nature": _("la naturaleza del transportista"),
+            "transporter_name": _("el nombre del transportista"),
+            "transporter_address": _("el domicilio fiscal del transportista"),
+            "driver_doc_number": _("el documento del chofer"),
+            "driver_name": _("el nombre del chofer"),
+            "driver_address": _("la dirección del chofer"),
+        }
+        if transport.transporter_nature == "2":
+            required["transporter_doc_type"] = _(
+                "el tipo de documento del transportista"
+            )
+            required["transporter_doc_number"] = _(
+                "el número de documento del transportista"
+            )
+        else:
+            required["transporter_ruc"] = _("el RUC del transportista")
+            required["transporter_dv"] = _("el DV del transportista")
+        errors += self._l10n_py_missing(transport, prefix, required)
+        errors += self._l10n_py_check_city_name(
+            prefix, transport.departure_city, transport.departure_city_name
+        )
+        for delivery in transport.delivery_ids:
+            errors += self._l10n_py_check_city_name(
+                prefix, delivery.city, delivery.city_name
+            )
+        for vehicle in transport.vehicle_ids:
+            if not 4 <= len(vehicle.vehicle_type) <= 10 or len(vehicle.brand) > 10:
+                errors.append(
+                    _(
+                        "Nota de Remisión: el tipo de vehículo lleva de 4 a 10 "
+                        "caracteres y la marca hasta 10."
+                    )
+                )
+            size = 20 if vehicle.identification_type == "1" else 7
+            if len(re.sub(r"[\s-]", "", vehicle.plate_number)) > size:
+                errors.append(
+                    _(
+                        "Nota de Remisión: la identificación del vehículo %(number)s "
+                        "supera los %(size)s caracteres.",
+                        number=vehicle.plate_number,
+                        size=size,
+                    )
+                )
+        return errors
+
+    def _l10n_py_check_sifen_data(self):
+        """Datos obligatorios en SIFEN según el tipo de documento y la moneda."""
+        errors = []
+        doc_type_code = self.l10n_latam_document_type_id.code
+        if doc_type_code == "4":
+            errors.extend(self._l10n_py_check_afe_sifen_data())
+        elif doc_type_code == "7":
+            errors.extend(self._l10n_py_check_nre_sifen_data())
+        if any(
+            doc.association_type == "2" and doc.doc_type_code == "5"
+            for doc in self.l10n_py_associated_document_ids
+        ):
+            errors.append(
+                _(
+                    "SIFEN no admite un comprobante de retención como documento "
+                    "impreso asociado."
+                )
+            )
+
+        if self.currency_id.name != "PYG" and not self._l10n_py_get_exchange_rate():
+            errors.append(
+                _(
+                    "Indique el tipo de cambio a guaraníes: no hay cotización "
+                    "cargada para %s."
+                )
+                % self.currency_id.name
+            )
         return errors
 
     def _l10n_py_check_edi_constraints(self):
@@ -1116,10 +1385,11 @@ class AccountMove(models.Model):
 
         # Validar requisitos por tipo de documento (F03-F07)
         errors.extend(self._validate_edi_document_type())
+        errors.extend(self._l10n_py_check_sifen_data())
 
         # Validar nominación obligatoria (> Gs. 7.000.000)
         _NOMINACION_THRESHOLD = 7000000
-        if self.currency_id.name == "PYG" and self.amount_total > _NOMINACION_THRESHOLD:
+        if self.l10n_py_amount_total_pyg > _NOMINACION_THRESHOLD:
             if partner.l10n_py_taxpayer_type == "2" and not partner.l10n_py_doc_number:
                 errors.append(
                     _(

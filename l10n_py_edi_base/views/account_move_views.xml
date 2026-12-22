@@ -25,6 +25,10 @@
                             <field name="l10n_py_presence_type" />
                             <field name="l10n_py_payment_type" />
                             <field name="l10n_py_exchange_rate_condition" />
+                            <field
+                                name="l10n_py_ncde_motive"
+                                invisible="l10n_py_doc_type_code not in ['5', '6']"
+                            />
                             <field name="l10n_py_receipt_id" />
                             <field name="l10n_py_security_code" readonly="1" />
                             <field name="l10n_py_contingency_motive" />
@@ -64,8 +68,17 @@
                         name="nre_section"
                     >
                         <field name="l10n_py_nre_motive" />
+                        <field
+                            name="l10n_py_nre_motive_description"
+                            invisible="l10n_py_nre_motive != '99'"
+                        />
+                        <field name="l10n_py_nre_responsible" />
+                        <field name="l10n_py_nre_km" />
                         <field name="l10n_py_nre_estimated_invoice_date" />
-                        <field name="l10n_py_transport_id" />
+                        <field
+                            name="l10n_py_transport_id"
+                            context="{'default_move_id': id}"
+                        />
                     </group>
                     <group
                         string="Autofactura (AFE)"
@@ -78,6 +91,7 @@
                             <field name="l10n_py_afe_constancia_control" />
                         </group>
                         <group string="Datos del Vendedor">
+                            <field name="l10n_py_afe_vendor_nature" />
                             <field name="l10n_py_afe_vendor_doc_type" />
                             <field name="l10n_py_afe_vendor_doc_number" />
                             <field name="l10n_py_afe_vendor_name" />
@@ -86,12 +100,14 @@
                             <field name="l10n_py_afe_vendor_department" />
                             <field name="l10n_py_afe_vendor_district" />
                             <field name="l10n_py_afe_vendor_city" />
+                            <field name="l10n_py_afe_vendor_city_name" />
                         </group>
                         <group string="Lugar de Provisión">
                             <field name="l10n_py_afe_provision_address" />
                             <field name="l10n_py_afe_provision_department" />
                             <field name="l10n_py_afe_provision_district" />
                             <field name="l10n_py_afe_provision_city" />
+                            <field name="l10n_py_afe_provision_city_name" />
                         </group>
                     </group>
                     <separator string="Documentos Asociados (Grupo H)" />

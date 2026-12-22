@@ -76,6 +76,7 @@
                         </group>
                         <group>
                             <group string="Tipo de Cambio">
+                                <field name="l10n_py_pyg_currency_id" invisible="1" />
                                 <field name="l10n_py_exchange_rate" />
                                 <field
                                     name="l10n_py_amount_total_pyg"

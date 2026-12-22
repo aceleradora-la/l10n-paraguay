@@ -271,9 +271,11 @@
                                 <strong>Moneda: </strong>
                                 <span t-field="doc.currency_id.name" />
                                 <t
-                                    t-if="doc.l10n_py_exchange_rate and doc.l10n_py_exchange_rate > 0"
+                                    t-if="doc._l10n_py_get_exchange_rate()"
                                 >
-                                    | T.C.: <span t-field="doc.l10n_py_exchange_rate" />
+                                    | T.C.: <span
+                                        t-out="doc._l10n_py_get_exchange_rate()"
+                                    />
                                 </t>
                             </div>
                             <div
@@ -559,7 +561,7 @@
                                         >
                                             <span
                                                 t-field="doc.l10n_py_amount_total_pyg"
-                                                t-options='{"widget": "monetary", "display_currency": doc.currency_id}'
+                                                t-options='{"widget": "monetary", "display_currency": doc.l10n_py_pyg_currency_id}'
                                             />
                                         </td>
                                     </tr>

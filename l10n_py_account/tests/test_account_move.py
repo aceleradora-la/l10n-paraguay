@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from odoo.exceptions import UserError
 from odoo.tests import tagged
@@ -448,9 +449,35 @@ class TestAccountMove(TransactionCase):
             products_prices=[
                 (self.product_exempt, self.tax_exempt, 500.0),
             ],
+            currency_id=self.env.ref("base.USD").id,
             l10n_py_exchange_rate=7300.0,
         )
         self.assertAlmostEqual(invoice.l10n_py_amount_total_pyg, 3650000.0, places=0)
+
+    def test_pyg_conversion_odoo_rate(self):
+        """F023: sin tipo de cambio cargado se usa la cotización de Odoo"""
+        usd = self.env.ref("base.USD")
+        invoice = self._create_invoice(
+            products_prices=[(self.product_exempt, self.tax_exempt, 500.0)],
+            currency_id=usd.id,
+        )
+        with (
+            patch.object(type(invoice), "invoice_currency_rate", 1 / 7250.0),
+            patch.object(type(usd), "_get_conversion_rate", return_value=7250.0),
+        ):
+            self.assertAlmostEqual(invoice._l10n_py_get_exchange_rate(), 7250.0)
+            invoice._compute_l10n_py_total_pyg()
+        self.assertAlmostEqual(invoice.l10n_py_amount_total_pyg, 3625000.0, places=0)
+
+    def test_pyg_invoice_ignores_exchange_rate(self):
+        """F023: en guaraníes el tipo de cambio no aplica"""
+        invoice = self._create_invoice(
+            products_prices=[(self.product_exempt, self.tax_exempt, 500.0)],
+            currency_id=self.env.ref("base.PYG").id,
+            l10n_py_exchange_rate=7300.0,
+        )
+        self.assertEqual(invoice._l10n_py_get_exchange_rate(), 0.0)
+        self.assertEqual(invoice.l10n_py_amount_total_pyg, invoice.amount_total)
 
     # ============== Formato número completo ==============
 

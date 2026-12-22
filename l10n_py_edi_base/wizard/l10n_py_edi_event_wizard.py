@@ -40,7 +40,7 @@ class L10nPyEdiEventWizard(models.TransientModel):
                 if move.invoice_date
                 else False,
             )
-            res.setdefault("total_pyg", move.amount_total)
+            res.setdefault("total_pyg", move.l10n_py_amount_total_pyg)
         return res
 
     @api.depends("move_id")

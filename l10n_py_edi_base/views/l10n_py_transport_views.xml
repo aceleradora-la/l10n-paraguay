@@ -14,6 +14,7 @@
                             <field name="freight_responsibility" />
                             <field name="incoterm" />
                             <field name="manifest_number" />
+                            <field name="import_clearance_number" />
                             <field name="transport_start_date" />
                             <field name="transport_end_date" />
                         </group>
@@ -23,16 +24,33 @@
                             <field name="departure_department" />
                             <field name="departure_district" />
                             <field name="departure_city" />
+                            <field name="departure_city_name" />
                         </group>
                     </group>
                     <group>
                         <group string="Transportista">
                             <field name="transporter_nature" />
                             <field name="transporter_name" />
-                            <field name="transporter_ruc" />
-                            <field name="transporter_dv" />
+                            <field
+                                name="transporter_ruc"
+                                invisible="transporter_nature == '2'"
+                            />
+                            <field
+                                name="transporter_dv"
+                                invisible="transporter_nature == '2'"
+                            />
+                            <field
+                                name="transporter_doc_type"
+                                invisible="transporter_nature != '2'"
+                            />
+                            <field
+                                name="transporter_doc_number"
+                                invisible="transporter_nature != '2'"
+                            />
+                            <field name="transporter_address" />
                             <field name="driver_doc_number" />
                             <field name="driver_name" />
+                            <field name="driver_address" />
                         </group>
                     </group>
                     <notebook>
@@ -41,6 +59,7 @@
                                 <list editable="bottom">
                                     <field name="vehicle_type" />
                                     <field name="brand" />
+                                    <field name="identification_type" />
                                     <field name="plate_number" />
                                 </list>
                             </field>
@@ -53,6 +72,7 @@
                                     <field name="department" />
                                     <field name="district" />
                                     <field name="city" />
+                                    <field name="city_name" />
                                 </list>
                             </field>
                         </page>

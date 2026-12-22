@@ -39,6 +39,7 @@ class Transport(models.Model):
             ("2", "Receptor de la Factura Electrónica"),
             ("3", "Tercero"),
             ("4", "Agente intermediario del transporte"),
+            ("5", "Transporte propio"),
         ],
         string="Responsable del Flete (E905)",
     )
@@ -62,6 +63,11 @@ class Transport(models.Model):
 
     manifest_number = fields.Char(
         string="Número de Manifiesto / Conocimiento (E907)",
+        size=15,
+    )
+    import_clearance_number = fields.Char(
+        string="Número de Despacho de Importación (E908)",
+        size=16,
     )
 
     transport_start_date = fields.Date(
@@ -88,6 +94,11 @@ class Transport(models.Model):
     departure_city = fields.Integer(
         string="Ciudad Salida (E928)",
     )
+    departure_city_name = fields.Char(
+        string="Nombre Ciudad Salida",
+        help="Nombre de la ciudad tal como figura en el catálogo de SIFEN. "
+        "Vacío: se busca por código en las ciudades cargadas.",
+    )
 
     # Transporter data (gCamTrans)
     transporter_nature = fields.Selection(
@@ -104,11 +115,32 @@ class Transport(models.Model):
         string="DV del Transportista (E943)",
         size=1,
     )
+    transporter_doc_type = fields.Selection(
+        [
+            ("1", "Cédula paraguaya"),
+            ("2", "Pasaporte"),
+            ("3", "Cédula extranjera"),
+            ("4", "Carnet de residencia"),
+        ],
+        string="Tipo Doc. del Transportista",
+    )
+    transporter_doc_number = fields.Char(
+        string="Nro. Doc. del Transportista",
+        size=20,
+    )
+    transporter_address = fields.Char(
+        string="Domicilio Fiscal del Transportista",
+        size=150,
+    )
     driver_doc_number = fields.Char(
         string="Doc. del Chofer (E950)",
     )
     driver_name = fields.Char(
         string="Nombre del Chofer (E951)",
+    )
+    driver_address = fields.Char(
+        string="Dirección del Chofer",
+        size=255,
     )
 
     # Related vehicles and deliveries
@@ -150,6 +182,12 @@ class TransportVehicle(models.Model):
         string="Marca (E961)",
         required=True,
     )
+    identification_type = fields.Selection(
+        [("1", "Número de identificación"), ("2", "Número de matrícula")],
+        string="Tipo de Identificación",
+        required=True,
+        default="2",
+    )
     plate_number = fields.Char(
         string="Número de Identificación (E962)",
         required=True,
@@ -186,4 +224,9 @@ class TransportDelivery(models.Model):
     city = fields.Integer(
         string="Ciudad (E938)",
         required=True,
+    )
+    city_name = fields.Char(
+        string="Nombre Ciudad",
+        help="Nombre de la ciudad tal como figura en el catálogo de SIFEN. "
+        "Vacío: se busca por código en las ciudades cargadas.",
     )

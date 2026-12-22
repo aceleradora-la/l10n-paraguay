@@ -147,8 +147,8 @@ class L10nPyEdiEvent(models.Model):
                     event.issue_date = fields.Datetime.to_datetime(
                         event.move_id.invoice_date
                     )
-                if event.move_id.amount_total and not event.total_pyg:
-                    event.total_pyg = event.move_id.amount_total
+                if event.move_id.l10n_py_amount_total_pyg and not event.total_pyg:
+                    event.total_pyg = event.move_id.l10n_py_amount_total_pyg
 
     # ------------------------------------------------------------ helpers
     def _get_cdc(self):
@@ -224,7 +224,7 @@ class L10nPyEdiEvent(models.Model):
         )
         if self.event_type == "receipt_notification":
             base["totalPYG"] = self.total_pyg or (
-                self.move_id.amount_total if self.move_id else 0
+                self.move_id.l10n_py_amount_total_pyg if self.move_id else 0
             )
         else:  # receipt_unknown
             base["motivo"] = reason
