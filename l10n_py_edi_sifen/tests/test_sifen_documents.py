@@ -86,17 +86,7 @@ class TestSifenDocuments(L10nPyEdiCommon):
         """XML que se transmitiría: firmado, con QR y válido según el XSD."""
         self.assertEqual(move._l10n_py_check_edi_constraints(), [])
         connector = self.connector
-        rde = connector._sifen_build_rde(move._prepare_edi_document_data())
-        transmissao = connector._sifen_get_transmissao_de()
-        try:
-            signed = transmissao._sign_xml(
-                connector._sifen_serialize_rde(rde), rde.DE.Id
-            )
-        finally:
-            transmissao.cleanup()
-        signed = connector._sifen_inject_dcarqr(
-            signed, connector._sifen_qr_link_from_signed(signed)
-        )
+        signed = connector.sign_document(move._prepare_edi_document_data())["xml"]
         root = etree.fromstring(signed.encode())
         self.schema.validate(root)
         self.assertFalse(self.schema.error_log, signed)

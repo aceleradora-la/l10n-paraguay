@@ -36,6 +36,10 @@ through the standard accounting flow.
   number ranges of a timbrado.
 - Documents issued with *Tipo de emisión = Contingencia* are queued and
   re-transmitted by the cron *Verificar Estado EDI*.
+- Providers that sign locally (`deferred` capability) keep the emission type
+  *Normal*: **Emitir en contingencia** signs the document, produces the KuDE and
+  the cron transmits that same XML later. If the invoice goes back to draft the
+  signed copy is discarded.
 
 ## Cron
 

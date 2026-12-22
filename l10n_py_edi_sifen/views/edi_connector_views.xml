@@ -14,6 +14,7 @@
                         password="True"
                         placeholder="CSC entregado por la SET (por ambiente)"
                     />
+                    <field name="l10n_py_sifen_use_batch" />
                     <p colspan="2">
                         El certificado digital PKCS12 se configura en la ficha de la empresa.
                         El CSC/IdCSC son necesarios para generar el código QR y son

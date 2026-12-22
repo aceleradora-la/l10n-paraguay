@@ -36,7 +36,7 @@ class L10nPyEdiEventWizard(models.TransientModel):
             )
             res.setdefault(
                 "issue_date",
-                fields.Datetime.to_datetime(move.invoice_date)
+                self.env["l10n_py.edi.event"]._issue_datetime(move.invoice_date)
                 if move.invoice_date
                 else False,
             )

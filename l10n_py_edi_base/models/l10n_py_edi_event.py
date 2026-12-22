@@ -10,11 +10,15 @@ desconocimiento. La inutilización de numeración tiene su propio modelo
 """
 
 import logging
+from datetime import datetime, timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
+
+# Hora oficial de Paraguay: UTC-3 todo el año desde octubre de 2024
+PY_UTC_OFFSET = timedelta(hours=-3)
 
 EVENT_TYPES = [
     ("cancel", "Cancelación"),
@@ -144,9 +148,7 @@ class L10nPyEdiEvent(models.Model):
                 event.cdc = event.move_id.l10n_py_cdc
                 event.company_id = event.move_id.company_id
                 if event.move_id.invoice_date and not event.issue_date:
-                    event.issue_date = fields.Datetime.to_datetime(
-                        event.move_id.invoice_date
-                    )
+                    event.issue_date = self._issue_datetime(event.move_id.invoice_date)
                 if event.move_id.l10n_py_amount_total_pyg and not event.total_pyg:
                     event.total_pyg = event.move_id.l10n_py_amount_total_pyg
 
@@ -182,8 +184,18 @@ class L10nPyEdiEvent(models.Model):
         }
 
     @staticmethod
+    def _issue_datetime(invoice_date):
+        """Fecha de la factura (0:00 en Paraguay) como Datetime de Odoo (UTC)."""
+        return fields.Datetime.to_datetime(invoice_date) - PY_UTC_OFFSET
+
+    @staticmethod
     def _iso(value):
-        return fields.Datetime.to_string(value).replace(" ", "T") if value else ""
+        """Fecha y hora de Paraguay, como la espera SIFEN."""
+        if not value:
+            return ""
+        if isinstance(value, datetime):
+            value += PY_UTC_OFFSET
+        return fields.Datetime.to_string(value).replace(" ", "T")
 
     def _prepare_payload(self):
         """Dict canónico del evento (claves compartidas por todos los conectores)."""
