@@ -1200,7 +1200,7 @@ class AccountMove(models.Model):
     def _l10n_py_missing(self, record, prefix, required):
         """Un error por cada campo de ``required`` vacío en ``record``."""
         return [
-            _("%(prefix)s: falta %(field)s.", prefix=prefix, field=desc)
+            self.env._("%(prefix)s: falta %(field)s.", prefix=prefix, field=desc)
             for name, desc in required.items()
             if not record[name]
         ]

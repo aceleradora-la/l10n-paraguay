@@ -40,6 +40,4 @@ def post_init_hook(env):
         return
     for fname in DEMO_FILES:
         _logger.info("l10n_py_edi_base: cargando demo %s", fname)
-        convert_file(
-            env, "l10n_py_edi_base", fname, {}, mode="init", noupdate=True, kind="demo"
-        )
+        convert_file(env, "l10n_py_edi_base", fname, {}, mode="init", noupdate=True)

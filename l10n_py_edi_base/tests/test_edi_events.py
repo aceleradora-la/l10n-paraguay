@@ -14,6 +14,7 @@ from ..services.qr_generator import QRGenerator
 from .common import L10nPyEdiCommon
 
 CDC = "01800094017001001000000112026091512345678901"
+_EVENT_LOGGER = "odoo.addons.l10n_py_edi_base.models.l10n_py_edi_event"
 
 
 @tagged("post_install", "-at_install", "l10n_py")
@@ -271,7 +272,8 @@ class TestEdiEvents(L10nPyEdiCommon):
             raise ConnectionError("down")
 
         self._patch_connector(send_event=boom)
-        ev.action_send()
+        with self.assertLogs(_EVENT_LOGGER, "ERROR"):
+            ev.action_send()
         self.assertEqual(ev.state, "error")
         self.assertIn("down", ev.errors)
 
