@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <!-- Códigos de la tabla 4 de la especificación técnica de la RG 90/2021
+         (DNIT, junio de 2021) para los tipos ya existentes. La nota de
+         remisión no tiene código: no va a los libros. -->
+    <record id="l10n_py_account.dc_py_f" model="l10n_latam.document.type">
+        <field name="l10n_py_rg90_code">109</field>
+    </record>
+    <record id="l10n_py_account.dc_py_af" model="l10n_latam.document.type">
+        <field name="l10n_py_rg90_code">101</field>
+    </record>
+    <record id="l10n_py_account.dc_py_nc" model="l10n_latam.document.type">
+        <field name="l10n_py_rg90_code">110</field>
+    </record>
+    <record id="l10n_py_account.dc_py_nd" model="l10n_latam.document.type">
+        <field name="l10n_py_rg90_code">111</field>
+    </record>
+
+    <!-- Comprobantes que solo se reciben -->
+    <record id="dc_py_bt" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Boleta de Transporte Público de Pasajeros</field>
+        <field name="code">102</field>
+        <field name="doc_code_prefix">BT</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">102</field>
+        <field name="l10n_py_rg90_code">102</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+    <record id="dc_py_bv" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Boleta de Venta</field>
+        <field name="code">103</field>
+        <field name="doc_code_prefix">BV</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">103</field>
+        <field name="l10n_py_rg90_code">103</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+    <record id="dc_py_br" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Boleta Resimple</field>
+        <field name="code">104</field>
+        <field name="doc_code_prefix">BR</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">104</field>
+        <field name="l10n_py_rg90_code">104</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+    <record id="dc_py_bl" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Boletos de Loterías, Juegos de Azar</field>
+        <field name="code">105</field>
+        <field name="doc_code_prefix">BL</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">105</field>
+        <field name="l10n_py_rg90_code">105</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+    <record id="dc_py_ta" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Boleto o Ticket de Transporte Aéreo</field>
+        <field name="code">106</field>
+        <field name="doc_code_prefix">TA</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">106</field>
+        <field name="l10n_py_rg90_code">106</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+    <record id="dc_py_di" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Despacho de Importación</field>
+        <field name="code">107</field>
+        <field name="doc_code_prefix">DI</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">107</field>
+        <field name="l10n_py_rg90_code">107</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+    <record id="dc_py_ee" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Entrada a Espectáculos Públicos</field>
+        <field name="code">108</field>
+        <field name="doc_code_prefix">EE</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">108</field>
+        <field name="l10n_py_rg90_code">108</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+    <record id="dc_py_tm" model="l10n_latam.document.type">
+        <field name="country_id" ref="base.py" />
+        <field name="name">Ticket Máquina Registradora</field>
+        <field name="code">112</field>
+        <field name="doc_code_prefix">TM</field>
+        <field name="internal_type">invoice</field>
+        <field name="sequence">112</field>
+        <field name="l10n_py_rg90_code">112</field>
+        <field name="l10n_py_purchase_only" eval="True" />
+    </record>
+</odoo>

@@ -1,9 +1,11 @@
 # l10n_py_account/models/account_move.py
 
+import re
+
 from num2words import num2words
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_round
 
 
@@ -49,6 +51,13 @@ class AccountMove(models.Model):
         compute="_compute_l10n_py_full_invoice_number",
         store=True,
         help="Número completo de factura (formato: 001-001-0000001)",
+    )
+
+    l10n_py_supplier_timbrado = fields.Char(
+        string="Timbrado del Proveedor",
+        size=8,
+        copy=False,
+        help="Número de timbrado del comprobante recibido (8 dígitos)",
     )
 
     # ============== CAMPOS IVA BREAKDOWN (SIFEN) ==============
@@ -539,6 +548,16 @@ class AccountMove(models.Model):
         for move in self:
             if move.l10n_py_authorization_id:
                 move.l10n_py_authorization_id.check_validity()
+
+    @api.constrains("l10n_py_supplier_timbrado")
+    def _check_l10n_py_supplier_timbrado(self):
+        """Validar el formato del timbrado del comprobante recibido"""
+        for move in self:
+            timbrado = move.l10n_py_supplier_timbrado
+            if timbrado and not re.fullmatch(r"[0-9]{8}", timbrado):
+                raise ValidationError(
+                    _("El timbrado del proveedor debe tener exactamente 8 dígitos.")
+                )
 
     # ============== ONCHANGE METHODS ==============
 

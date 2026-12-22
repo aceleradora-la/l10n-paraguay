@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_account_authorization_form" model="ir.ui.view">
+        <field name="name">account.authorization.form.vat.book</field>
+        <field name="model">account.authorization</field>
+        <field
+            name="inherit_id"
+            ref="l10n_py_account.view_account_authorization_form"
+        />
+        <field name="arch" type="xml">
+            <field name="l10n_latam_document_type_id" position="after">
+                <field name="l10n_py_document_medium" />
+            </field>
+        </field>
+    </record>
+</odoo>
