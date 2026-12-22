@@ -367,7 +367,7 @@ class RDeBuilder:
                 int(self.company["distrito"]) if self.company.get("distrito") else None
             ),
             cCiuEmi=int(self.company.get("ciudad", 1) or 1),
-            dDesCiuEmi=self.company.get("ciudadDescripcion", ""),
+            dDesCiuEmi=_catalog_text(self.company.get("ciudadDescripcion")),
             dTelEmi=self.company.get("telefono", ""),
             dEmailE=self.company.get("email", ""),
             gActEco=[

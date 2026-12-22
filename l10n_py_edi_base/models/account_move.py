@@ -782,7 +782,9 @@ class AccountMove(models.Model):
                         partner.state_id.name if partner.state_id else ""
                     ),
                     "ciudad": partner.l10n_py_city_code or "",
-                    "ciudadDescripcion": partner.city or "",
+                    "ciudadDescripcion": (
+                        partner.city_id.l10n_py_set_name or partner.city or ""
+                    ),
                 }
             )
 
@@ -830,7 +832,7 @@ class AccountMove(models.Model):
             ],
             limit=1,
         )
-        return city.name or ""
+        return city.l10n_py_set_name or city.name or ""
 
     def _prepare_payment_condition(self):
         """Preparar condición de pago"""
@@ -1294,6 +1296,17 @@ class AccountMove(models.Model):
     def _l10n_py_check_sifen_data(self):
         """Datos obligatorios en SIFEN según el tipo de documento y la moneda."""
         errors = []
+        company_partner = self.company_id.partner_id
+        if not company_partner.city_id:
+            errors.append(_("Seleccione la ciudad en la dirección de la empresa"))
+        for city in (company_partner | self.partner_id).city_id:
+            if city.country_id.code == "PY" and not city.l10n_py_code:
+                errors.append(
+                    _(
+                        "La ciudad %s no tiene código SET: cárguelo en la ciudad.",
+                        city.name,
+                    )
+                )
         doc_type_code = self.l10n_latam_document_type_id.code
         if doc_type_code == "4":
             errors.extend(self._l10n_py_check_afe_sifen_data())

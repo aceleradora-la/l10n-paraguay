@@ -35,7 +35,13 @@ class L10nPyEdiCommon(TransactionCase):
                 "city": "Asunción",
             }
         )
-        cls.company.partner_id.write({"country_id": cls.country_py.id})
+        cls.company.partner_id.write(
+            {
+                "country_id": cls.country_py.id,
+                "state_id": cls.env.ref("l10n_py_base.state_py_asuncion").id,
+                "city_id": cls.env.ref("l10n_py_base.city_py_asuncion").id,
+            }
+        )
         cls.env.user.company_ids |= cls.company
         cls.env.user.company_id = cls.company
         cls.env = cls.env(

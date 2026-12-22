@@ -1,6 +1,6 @@
 {
     "name": "Paraguay - Base Localization",
-    "version": "19.0.1.3.0",
+    "version": "19.0.1.4.0",
     "category": "Localization",
     "summary": "Base localization data for Paraguay",
     "author": "KMEE, Odoo Community Association (OCA)",
@@ -16,6 +16,7 @@
         # Security
         "security/ir.model.access.csv",
         # Views (address view must load before res_country_data references it)
+        "views/res_city_views.xml",
         "views/res_partner_address_view.xml",
         "views/l10n_py_neighborhood_views.xml",
         # Data

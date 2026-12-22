@@ -16,12 +16,13 @@ class City(models.Model):
     l10n_py_code = fields.Char(
         string="Código SET",
         size=4,
-        help=(
-            "Código de la ciudad según SET " "(Subsecretaría de Estado de Tributación)"
-        ),
+        help=("Código de la ciudad según SET (Subsecretaría de Estado de Tributación)"),
     )
 
-    _l10n_py_code_unique = models.Constraint(
-        "unique(l10n_py_code, country_id)",
-        "El código SET de la ciudad debe ser único por país",
+    # Sin restricción de unicidad: las zonas de Asunción comparten el código 1
+    l10n_py_set_name = fields.Char(
+        string="Nombre SET",
+        size=30,
+        help="Descripción de la ciudad en el catálogo de la SET. Es la que se "
+        "informa en los documentos electrónicos junto con el código.",
     )

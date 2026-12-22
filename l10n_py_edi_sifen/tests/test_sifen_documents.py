@@ -37,6 +37,7 @@ class TestSifenDocuments(L10nPyEdiCommon):
                 "phone": "021 555 555",
                 "email": "empresa@test.com.py",
                 "state_id": cls.env.ref("l10n_py_base.state_py_presidente_hayes").id,
+                "city_id": cls.env.ref("l10n_py_base.city_py_15_02").id,
                 "is_company": True,
             }
         )
@@ -171,6 +172,35 @@ class TestSifenDocuments(L10nPyEdiCommon):
         self.assertEqual(self._text(root, "dDesDepEmi"), ["PTE. HAYES"])
         self.assertEqual(self._text(root, "dTotGralOpe"), ["110000"])
         self.assertEqual(self._text(root, "dTotalGs"), [])
+
+    def test_ciudades(self):
+        """Código y descripción de la ciudad salen del catálogo SET"""
+        self.partner_contribuyente.write(
+            {
+                "state_id": self.env.ref("l10n_py_base.state_py_alto_parana").id,
+                "city_id": self.env.ref("l10n_py_base.city_py_10_01").id,
+                "city": "Ciudad del Este",
+            }
+        )
+        root = self._signed_xml(self._create_invoice())
+        self.assertEqual(self._text(root, "cCiuEmi"), ["3757"])
+        self.assertEqual(
+            self._text(root, "dDesCiuEmi"), ["BENJAMIN ACEVAL(MONTE SOCIEDAD"]
+        )
+        self.assertEqual(self._text(root, "cCiuRec"), ["3428"])
+        self.assertEqual(
+            self._text(root, "dDesCiuRec"), ["CIUDAD DEL ESTE(PLANTA URBANA)"]
+        )
+
+    def test_ciudad_sin_codigo(self):
+        city = self.env.ref("l10n_py_base.city_py_06_01")
+        self.partner_contribuyente.write(
+            {"state_id": city.state_id.id, "city_id": city.id}
+        )
+        self.assertIn(
+            f"La ciudad {city.name} no tiene código SET: cárguelo en la ciudad.",
+            self._create_invoice(post=False)._l10n_py_check_edi_constraints(),
+        )
 
     def test_factura_descuento(self):
         move = self._create_invoice(post=False)

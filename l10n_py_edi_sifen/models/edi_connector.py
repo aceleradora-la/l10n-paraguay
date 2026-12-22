@@ -606,7 +606,9 @@ class EDIConnector(models.Model):
             ),
             "distrito": distrito,
             "ciudad": company.l10n_py_city_code or "",
-            "ciudadDescripcion": self._sifen_norm(partner.city or ""),
+            "ciudadDescripcion": (
+                partner.city_id.l10n_py_set_name or partner.city or ""
+            ),
             "telefono": phone,
             "email": partner.email or "",
         }
