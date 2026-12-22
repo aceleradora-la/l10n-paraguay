@@ -69,13 +69,16 @@ class TestSIFENConnector(TransactionCase):
 
     @patch(
         "odoo.addons.l10n_py_edi_sifen.models.edi_connector"
-        ".EDIConnector._sifen_get_consulta"
+        ".EDIConnector._sifen_query_ruc"
     )
-    def test_test_connection(self, mock_consulta):
+    def test_test_connection(self, mock_query):
         """Test test_connection returns notification action."""
-        mock_instance = mock_consulta.return_value
-        mock_instance.consultar_ruc.return_value = True
-        mock_instance.cleanup.return_value = None
+        mock_query.return_value = {
+            "ruc": "80012345",
+            "name": "Empresa SA",
+            "status": "ACT",
+            "status_description": "ACTIVO",
+        }
 
         connector = self.env["l10n_py.edi.connector"].create(
             {

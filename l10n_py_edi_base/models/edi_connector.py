@@ -30,6 +30,9 @@ _NEVER_SENT_MARKERS = (
     "NewConnectionError",
     "NameResolutionError",
     "ConnectTimeoutError",
+    # el certificado no fue aceptado al negociar TLS
+    "CERTIFICATE_VERIFY_FAILED",
+    "HANDSHAKE_FAILURE",
 )
 
 
@@ -93,8 +96,10 @@ class EDIConnector(models.Model):
         Claves: ``batch`` (envío por lote), ``async`` (respuesta diferida que
         requiere ``check_status``), ``events`` (set de eventos soportados:
         ``cancel``, ``inutilization``, ``nomination``, ``receipt_*``),
-        ``pdf`` (el proveedor genera el KuDE), ``ruc_query``, ``contingency``,
-        ``preview`` (puede generar XML/QR sin transmitir).
+        ``pdf`` (el proveedor genera el KuDE), ``ruc_query``, ``contingency``
+        (emisión con iTipEmi=2), ``deferred`` (firma localmente con
+        ``sign_document`` y transmite después el mismo XML), ``preview`` (puede
+        generar XML/QR sin transmitir).
         """
         self.ensure_one()
         return {
@@ -104,6 +109,7 @@ class EDIConnector(models.Model):
             "pdf": False,
             "ruc_query": False,
             "contingency": False,
+            "deferred": False,
             "preview": False,
         }
 
@@ -231,6 +237,15 @@ class EDIConnector(models.Model):
         self.ensure_one()
         return [self.send_document(data) for data in documents_data]
 
+    def sign_document(self, invoice_data):
+        """Firma un DE **sin transmitirlo**: ``{"cdc", "xml", "qr"}``. Solo para
+        proveedores ``deferred``: al transmitirlo reciben ese mismo XML en
+        ``invoice_data["xmlFirmado"]``."""
+        self.ensure_one()
+        raise UserError(
+            _("El proveedor '%s' no firma documentos localmente") % self.provider_type
+        )
+
     def check_status(self, document_ref):
         """Consulta el estado de un DE o lote ya enviado (``document_ref`` es
         el CDC o el id de lote, según lo que haya devuelto el envío).
@@ -312,6 +327,7 @@ class EDIConnector(models.Model):
         expect_json=True,
         cdc=None,
         timeout=None,
+        cert=None,
     ):
         """Llamada HTTP con registro en ``l10n_py.edi.log``.
 
@@ -321,7 +337,8 @@ class EDIConnector(models.Model):
         ``EdiTransportError`` (un ``UserError``) con código
         ``<error_prefix>-CONN`` (no se llegó a conectar) o ``-TIMEOUT`` (sin
         respuesta: ``uncertain``); el conector los convierte con
-        ``_l10n_py_transport_result``.
+        ``_l10n_py_transport_result``. ``cert`` es el certificado de cliente
+        ``(certificado, clave)`` para mTLS.
         """
         import json as json_lib
         import time
@@ -357,6 +374,7 @@ class EDIConnector(models.Model):
                 params=params or None,
                 headers=headers or None,
                 timeout=timeout or self.timeout or 30,
+                cert=cert,
             )
         except requests.exceptions.RequestException as e:
             error = self._l10n_py_transport_error(e, error_prefix)
@@ -394,7 +412,9 @@ class EDIConnector(models.Model):
             url,
             method,
             request_data,
-            body if expect_json else f"<{len(response.content)} bytes>",
+            body
+            if expect_json or response.content.lstrip().startswith(b"<")
+            else f"<{len(response.content)} bytes>",
             ok,
             error,
             started,
@@ -588,6 +608,10 @@ class EDIConnector(models.Model):
             safe_request = self._l10n_py_redact(
                 json_lib.loads(json_lib.dumps(request, default=str))
             )
+        elif isinstance(request, bytes):
+            safe_request = self._l10n_py_redact(request)
+        if isinstance(response, bytes):
+            response = self._l10n_py_redact(response)
         self.env["l10n_py.edi.log"].sudo().log_operation(
             operation_type=operation_type,
             provider=self.provider_type or "local",

@@ -184,8 +184,9 @@ class TestEdiEvents(L10nPyEdiCommon):
         self.assertEqual(notif.state, "accepted")
         payload = sent[-1][1]
         self.assertEqual(payload["cdc"], CDC)
-        self.assertEqual(payload["fechaRecepcion"], "2026-09-16T09:00:00")
-        self.assertEqual(payload["fechaEmision"], "2026-09-15T08:00:00")
+        # Odoo guarda UTC; SIFEN espera la hora de Paraguay (UTC-3)
+        self.assertEqual(payload["fechaRecepcion"], "2026-09-16T06:00:00")
+        self.assertEqual(payload["fechaEmision"], "2026-09-15T05:00:00")
         self.assertEqual(payload["tipoReceptor"], 1)
         self.assertEqual(payload["ruc"], "80009401")
         self.assertEqual(payload["nombre"], self.company.name)

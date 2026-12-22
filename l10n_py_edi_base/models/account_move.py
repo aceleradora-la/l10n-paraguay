@@ -144,6 +144,15 @@ class AccountMove(models.Model):
 
     # Campos para contingencia
     l10n_py_contingency_motive = fields.Char("Motivo de Contingencia")
+    l10n_py_edi_deferred = fields.Boolean(
+        "Transmisión diferida",
+        readonly=True,
+        copy=False,
+        index=True,
+        help="El documento ya está firmado y su KuDE se puede entregar, pero "
+        "todavía no se transmitió a SIFEN. La tarea programada transmite ese "
+        "mismo XML cuando SIFEN vuelve a estar disponible.",
+    )
 
     # Documentos asociados (Grupo H SIFEN)
     l10n_py_associated_document_ids = fields.One2many(
@@ -407,7 +416,27 @@ class AccountMove(models.Model):
 
     def button_draft(self):
         self._l10n_py_edi_check_not_approved(_("volver a borrador"))
-        return super().button_draft()
+        res = super().button_draft()
+        # El documento puede cambiar: se descarta la copia firmada que esperaba
+        # ser transmitida (el KuDE entregado deja de ser válido).
+        for move in self.filtered("l10n_py_edi_deferred"):
+            move.write(
+                {
+                    "l10n_py_edi_deferred": False,
+                    "l10n_py_edi_xml": False,
+                    "l10n_py_kude_pdf": False,
+                    "l10n_py_qr_string": False,
+                    "l10n_py_qr_code": False,
+                    "l10n_py_edi_message": False,
+                }
+            )
+            move.message_post(
+                body=_(
+                    "Se descartó el documento firmado con transmisión diferida: el "
+                    "KuDE entregado ya no es válido y hay que reemplazarlo."
+                )
+            )
+        return res
 
     def button_cancel(self):
         self._l10n_py_edi_check_not_approved(_("cancelar por el flujo estándar"))
@@ -1594,11 +1623,7 @@ class AccountMove(models.Model):
                             % move.display_name
                         )
                     continue
-                try:
-                    errors = move._l10n_py_check_edi_constraints()
-                    payload = None if errors else move._prepare_edi_document_data()
-                except UserError as e:
-                    errors, payload = [str(e)], None
+                errors, payload = move._l10n_py_prepare_send_payload()
                 if errors:
                     move._l10n_py_edi_apply_result(
                         Connector._make_result(
@@ -1616,7 +1641,12 @@ class AccountMove(models.Model):
             if not valid_moves:
                 continue
             valid_moves.write(
-                {"l10n_py_edi_status": "sent", "l10n_py_edi_errors": False}
+                {
+                    "l10n_py_edi_status": "sent",
+                    "l10n_py_edi_errors": False,
+                    # el lote de un envío anterior no dice nada de este
+                    "l10n_py_edi_batch_id": False,
+                }
             )
             if len(valid_moves) > 1 and connector.supports("batch"):
                 raw_results = self._l10n_py_call_connector(
@@ -1651,6 +1681,17 @@ class AccountMove(models.Model):
                             }
                         )
         return results
+
+    def _l10n_py_prepare_send_payload(self):
+        """``(errores, datos)`` del envío de este documento."""
+        self.ensure_one()
+        try:
+            if self.l10n_py_edi_deferred:
+                return [], self._l10n_py_deferred_payload()
+            errors = self._l10n_py_check_edi_constraints()
+            return errors, None if errors else self._prepare_edi_document_data()
+        except UserError as e:
+            return [str(e)], None
 
     @api.model
     def _l10n_py_call_connector(self, connector, func, count):
@@ -1880,6 +1921,9 @@ class AccountMove(models.Model):
         if de_data.get("number"):
             vals.update(self._l10n_py_external_number_vals(de_data["number"]))
 
+        if status in ("accepted", "accepted_obs", "rejected"):
+            # rechazado: hay que corregir y volver a firmar
+            vals["l10n_py_edi_deferred"] = False
         if status in ("accepted", "accepted_obs"):
             vals.update(
                 {
@@ -2077,11 +2121,20 @@ class AccountMove(models.Model):
         """Consulta ``ref`` (lote o CDC) y devuelve el resultado de este
         asiento, o ``None`` si la consulta falló o no lo incluye."""
         self.ensure_one()
-        try:
-            raw = connector.check_status(ref)
-        except Exception as e:
-            _logger.warning("Error consultando estado de %s: %s", self.display_name, e)
-            return None
+        cache = self.env.context.get("l10n_py_status_cache")
+        key = (connector.id, ref)
+        if cache is not None and key in cache:
+            raw = cache[key]
+        else:
+            try:
+                raw = connector.check_status(ref)
+            except Exception as e:
+                _logger.warning(
+                    "Error consultando estado de %s: %s", self.display_name, e
+                )
+                return None
+            if cache is not None:
+                cache[key] = raw
         return self._l10n_py_select_document_result(self._l10n_py_normalize_result(raw))
 
     def _l10n_py_select_document_result(self, result):
@@ -2300,13 +2353,22 @@ class AccountMove(models.Model):
 
     def _l10n_py_switch_to_contingency(self, motive):
         """Pasa documentos no aprobados a emisión en contingencia (iTipEmi=2):
-        el CDC cambia (dígito 34), por eso se regenera al transmitir."""
+        el CDC cambia (dígito 34), por eso se regenera al transmitir.
+
+        SIFEN todavía rechaza ese tipo de emisión (código 1050): los conectores
+        que firman localmente (``deferred``) dejan el documento firmado como
+        emisión normal y lo transmiten después.
+        """
         for move in self:
             if move.l10n_py_edi_status not in ("draft", "to_send", "error", "rejected"):
                 raise UserError(
                     _("%s ya fue transmitido: no puede pasar a contingencia.")
                     % move.display_name
                 )
+            connector = move._get_edi_connector()
+            if not connector.supports("contingency"):
+                move._l10n_py_defer_transmission(connector, motive)
+                continue
             move.write(
                 {
                     "l10n_py_emission_type": "2",
@@ -2324,9 +2386,75 @@ class AccountMove(models.Model):
             move.message_post(body=_("Documento pasado a contingencia: %s") % motive)
         return True
 
+    def _l10n_py_defer_transmission(self, connector, motive):
+        """Firma el documento sin transmitirlo: el KuDE se puede entregar y el
+        cron transmite ese mismo XML dentro del plazo."""
+        self.ensure_one()
+        if self.l10n_py_edi_deferred:
+            return
+        if not connector.supports("deferred"):
+            raise UserError(
+                _(
+                    "El proveedor '%s' no admite la emisión en contingencia ni la "
+                    "transmisión diferida."
+                )
+                % connector.provider_type
+            )
+        if self.state != "posted":
+            raise UserError(
+                _("Confirme %s antes de emitirlo en contingencia.") % self.display_name
+            )
+        self._validate_edi_data()
+        document = connector.sign_document(self._prepare_edi_document_data())
+        self.write(
+            {
+                "l10n_py_edi_deferred": True,
+                "l10n_py_contingency_motive": motive,
+                "l10n_py_edi_status": "to_send",
+                "l10n_py_cdc": document["cdc"],
+                "l10n_py_qr_string": document.get("qr") or False,
+                "l10n_py_edi_errors": False,
+                "l10n_py_edi_message": _("Transmisión diferida: %s") % motive,
+                **self._l10n_py_prepare_xml_vals(document["xml"], document["cdc"]),
+            }
+        )
+        self._l10n_py_generate_qr_image()
+        self._l10n_py_store_kude(None)
+        self.invalidate_recordset(
+            ["l10n_py_edi_xml_attachment_id", "l10n_py_kude_attachment_id"]
+        )
+        self._l10n_py_sync_attachment_names()
+        self.message_post(
+            body=_(
+                "Documento firmado con transmisión diferida: %(motive)s. Debe "
+                "llegar a SIFEN antes del %(deadline)s."
+            )
+            % {
+                "motive": motive,
+                "deadline": self._l10n_py_deferred_deadline_text(),
+            }
+        )
+
+    def _l10n_py_deferred_deadline_text(self):
+        """Plazo de transmisión. El plazo guardado cuenta desde las 0:00 del día
+        de emisión, en hora de Paraguay."""
+        self.ensure_one()
+        deadline = self.l10n_py_transmission_deadline
+        return deadline.strftime("%d/%m/%Y %H:%M") if deadline else "-"
+
+    def _l10n_py_deferred_payload(self):
+        """Datos de envío de un documento ya firmado: su propio XML."""
+        import base64 as b64
+
+        self.ensure_one()
+        return {
+            "tipoDocumento": int(self.l10n_latam_document_type_id.code or "1"),
+            "xmlFirmado": b64.b64decode(self.l10n_py_edi_xml).decode("utf-8"),
+        }
+
     def _l10n_py_maybe_auto_contingency(self, connector, result=None):
-        """Tras un error de transporte, pasa a contingencia si la compañía lo
-        tiene activado y el proveedor lo soporta.
+        """Tras un error de transporte, pasa a contingencia (o a transmisión
+        diferida) si la compañía lo tiene activado y el proveedor lo soporta.
 
         Nunca cuando el envío es **incierto** (timeout de lectura o excepción
         después de transmitir): SIFEN pudo haber aprobado el documento y la
@@ -2346,7 +2474,10 @@ class AccountMove(models.Model):
                 and move.l10n_py_edi_status == "error"
                 and move.l10n_py_edi_retryable
                 and move.l10n_py_emission_type == "1"
-                and connector.supports("contingency")
+                and not move.l10n_py_edi_deferred
+                and (
+                    connector.supports("contingency") or connector.supports("deferred")
+                )
             ):
                 move._l10n_py_switch_to_contingency(
                     _("SIFEN no disponible: %s") % (move.l10n_py_edi_message or "")
@@ -2466,8 +2597,8 @@ class AccountMove(models.Model):
 
     @api.model
     def _cron_check_edi_status(self, limit=None):
-        """Reenvía contingencias pendientes y aplica el estado de los documentos
-        enviados/en proceso (``check_status`` del conector).
+        """Reenvía contingencias y diferidos pendientes y aplica el estado de
+        los documentos enviados/en proceso (``check_status`` del conector).
 
         Prioriza los documentos más cercanos al plazo de transmisión. El
         tamaño de cada corrida se controla con ``l10n_py.cron_batch_size``.
@@ -2475,7 +2606,9 @@ class AccountMove(models.Model):
         limit = limit or int(self._l10n_py_get_param("l10n_py.cron_batch_size", 50))
         contingency_docs = self.search(
             [
+                "|",
                 ("l10n_py_emission_type", "=", "2"),
+                ("l10n_py_edi_deferred", "=", True),
                 ("state", "=", "posted"),
                 "|",
                 ("l10n_py_edi_status", "=", "to_send"),
@@ -2499,6 +2632,8 @@ class AccountMove(models.Model):
             order="l10n_py_transmission_deadline asc",
             limit=limit,
         )
+        # los documentos de un mismo lote comparten una sola consulta
+        pending_docs = pending_docs.with_context(l10n_py_status_cache={})
         for doc in pending_docs:
             try:
                 with self.env.cr.savepoint():

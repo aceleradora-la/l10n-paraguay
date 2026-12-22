@@ -17,7 +17,8 @@ document states and the reports are the same whatever the connector.
   exempt and partially taxed items; discounts; single rounding point
   (`_l10n_py_round()`, guaraní without decimals).
 - Connector interface (`l10n_py.edi.connector`) with capabilities
-  (`batch`, `async`, `events`, `pdf`, `ruc_query`, `contingency`, `preview`)
+  (`batch`, `async`, `events`, `pdf`, `ruc_query`, `contingency`, `deferred`,
+  `preview`)
   and a **normalised result contract**: `status`
   (`accepted`, `accepted_obs`, `processing`, `rejected`, `error`), documents
   (`cdc`, `qr`, `xml`, `pdf`, `protocol`, `approval_date`, `digest`), errors

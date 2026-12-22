@@ -2,25 +2,12 @@
 
 import logging
 import re
-from datetime import datetime
+from contextlib import contextmanager
+from pathlib import Path
+from xml.sax.saxutils import escape
 
-from pysifen.de.bindings.v150.evento_types_v150 import TiTiDeev
-from pysifen.de.bindings.v150.evento_v150 import (
-    TgGroupEvt,
-    TgGroupGesEve,
-    TrEve,
-    TrGesEve,
-    TrGeVeCan,
-    TrGeVeInu,
-)
-from pysifen.de.bindings.v150.xmldsig_core_schema import (
-    CanonicalizationMethod,
-    Signature,
-    SignatureMethod,
-    SignatureValue,
-    SignedInfo,
-)
-from pysifen.transmissao import ConsultaSIFEN, TransmissaoDE, TransmissaoEvento
+from lxml import etree
+from pysifen.transmissao import TransmissaoDE
 from pysifen.transmissao.config import PRODUCCION, TEST
 from xsdata.formats.dataclass.serializers import XmlSerializer
 from xsdata.formats.dataclass.serializers.config import SerializerConfig
@@ -28,9 +15,11 @@ from xsdata.formats.dataclass.serializers.config import SerializerConfig
 from odoo import _, fields, models
 from odoo.exceptions import UserError
 
+from odoo.addons.l10n_py_edi_base.models.edi_connector import EdiTransportError
 from odoo.addons.l10n_py_edi_base.services.cdc_generator import CDCGenerator
 from odoo.addons.l10n_py_edi_base.services.qr_generator import QRGenerator
 
+from ..services import event_builder, sifen_ws
 from ..services.rde_builder import RDeBuilder
 
 _logger = logging.getLogger(__name__)
@@ -39,13 +28,10 @@ _logger = logging.getLogger(__name__)
 # de lo contrario el SET rechaza con "[0100] XML con Prefijo no reconocido".
 _SIFEN_NS = "http://ekuatia.set.gov.py/sifen/xsd"
 
-# Map document type code → TiTiDeev enum for inutilization events
-_DOC_TYPE_TO_EVENTO = {
-    1: TiTiDeev.VALUE_1,
-    4: TiTiDeev.VALUE_4,
-    5: TiTiDeev.VALUE_5,
-    6: TiTiDeev.VALUE_6,
-}
+# Servidor de SIFEN detenido: el pedido no se procesó (MT v150 §12.2.1)
+_UNAVAILABLE = ("0161", "0162")
+_CDC_DUPLICATED = "1001"
+_EVENT_DUPLICATED = "4003"
 
 
 class EDIConnector(models.Model):
@@ -69,13 +55,60 @@ class EDIConnector(models.Model):
         default="0001",
         help="Identificador del CSC (ej. 0001).",
     )
+    l10n_py_sifen_use_batch = fields.Boolean(
+        string="Enviar por lote",
+        default=True,
+        help="Al enviar varios documentos juntos usa el servicio de lotes de SIFEN "
+        "(hasta 50 por lote, del mismo tipo). El resultado no es inmediato: lo "
+        "consulta la tarea programada. Sin marcar, se envían de a uno.",
+    )
 
     # === Override public interface ===
+
+    def _get_capabilities(self):
+        caps = super()._get_capabilities()
+        if self.provider_type == "sifen":
+            caps.update(
+                {
+                    "batch": self.l10n_py_sifen_use_batch,
+                    "async": True,
+                    "events": set(event_builder.EVENT_TYPES),
+                    "ruc_query": True,
+                    # SIFEN rechaza iTipEmi=2 (código 1050): no hay emisión en
+                    # contingencia, solo transmisión diferida dentro de 72 h
+                    "contingency": False,
+                    "deferred": True,
+                    "preview": True,
+                }
+            )
+        return caps
 
     def send_document(self, invoice_data):
         if self.provider_type != "sifen":
             return super().send_document(invoice_data)
         return self._sifen_send_document(invoice_data)
+
+    def send_documents(self, documents_data):
+        if self.provider_type != "sifen":
+            return super().send_documents(documents_data)
+        return self._sifen_send_documents(documents_data)
+
+    def sign_document(self, invoice_data):
+        if self.provider_type != "sifen":
+            return super().sign_document(invoice_data)
+        self.ensure_one()
+        with self._sifen_certificate() as transmissao:
+            return self._sifen_sign_document(invoice_data, transmissao)
+
+    def send_event(self, event_type, payload):
+        if self.provider_type != "sifen":
+            return super().send_event(event_type, payload)
+        return self._sifen_send_event(event_type, payload)
+
+    def query_ruc(self, ruc):
+        if self.provider_type != "sifen":
+            return super().query_ruc(ruc)
+        return self._sifen_query_ruc(ruc)
 
     def check_status(self, document_id):
         if self.provider_type != "sifen":
@@ -85,12 +118,18 @@ class EDIConnector(models.Model):
     def cancel_document(self, document_id, reason=""):
         if self.provider_type != "sifen":
             return super().cancel_document(document_id, reason)
-        return self._sifen_cancel_document(document_id, reason)
+        return self._sifen_send_event(
+            "cancel",
+            {
+                "cdc": document_id,
+                "motivo": reason or _("Cancelación solicitada por el emisor"),
+            },
+        )
 
     def inutilize_range(self, data):
         if self.provider_type != "sifen":
             return super().inutilize_range(data)
-        return self._sifen_inutilize_range(data)
+        return self._sifen_send_event("inutilization", data)
 
     def preview_document(self, invoice_data):
         if self.provider_type != "sifen":
@@ -109,77 +148,254 @@ class EDIConnector(models.Model):
 
     # === Private SIFEN methods ===
 
-    def _sifen_send_document(self, invoice_data):
-        """Firma el DE, inyecta el QR y transmite al SIFEN por SOAP/mTLS.
-
-        Implementa la transmisión directamente (no usa pysifen.enviar_de, que
-        no coloca el DE firmado en el cuerpo SOAP). El dCarQR vive en gCamFuFD,
-        FUERA del <DE> firmado, por lo que inyectarlo no invalida la firma.
-        """
+    @contextmanager
+    def _sifen_certificate(self):
+        """Certificado de la empresa listo para firmar y para mTLS."""
         self.ensure_one()
-        rde = self._sifen_build_rde(invoice_data)
         transmissao = self._sifen_get_transmissao_de()
         try:
-            # 1) Serializar (namespace por defecto) y firmar el DE.
-            xml_de = self._sifen_serialize_rde(rde)
-            signed_xml = transmissao._sign_xml(xml_de, rde.DE.Id)
-            # 2) Construir el dCarQR a partir del XML firmado e inyectarlo.
-            qr_link = self._sifen_qr_link_from_signed(signed_xml)
-            if qr_link:
-                signed_xml = self._sifen_inject_dcarqr(signed_xml, qr_link)
-            # 3) Transmitir el XML firmado (con QR) al SIFEN.
-            cert_path, key_path = transmissao._get_cert_files()
-            raw = self._sifen_recibe(signed_xml, cert_path, key_path)
-            return self._sifen_build_recibe_response(
-                raw, rde.DE.Id, signed_xml, qr_link
-            )
-        except Exception as e:
-            _logger.error("SIFEN send error: %s", str(e))
-            return {"success": False, "error": str(e)}
+            yield transmissao
         finally:
             transmissao.cleanup()
 
-    def _sifen_recibe(self, signed_xml, cert_path, key_path):
-        """POST del DE firmado al WS síncrono de recepción (SOAP 1.2 + mTLS)."""
-        import time
+    def _sifen_request(
+        self, service, root_tag, content, operation, transmissao, cdc=None
+    ):
+        """Llama a un servicio de SIFEN. Devuelve ``(HTTP, XML o None, cuerpo)``.
 
-        import requests
-        from pysifen.transmissao.config import get_endpoint
-
-        url = get_endpoint(self._sifen_get_ambiente(), "recep_de")
-        # Quitar la declaración <?xml ...?> del rDE firmado (va dentro de xDE).
-        rde_xml = signed_xml
-        stripped = rde_xml.lstrip()
-        if stripped.startswith("<?xml"):
-            rde_xml = stripped[stripped.find("?>") + 2 :].lstrip()
-        did = int(time.time() * 1000) % 999999999999999
-        envelope = (
-            '<?xml version="1.0" encoding="UTF-8"?>'
-            '<env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope">'
-            "<env:Header/><env:Body>"
-            '<rEnviDe xmlns="http://ekuatia.set.gov.py/sifen/xsd">'
-            f"<dId>{did}</dId><xDE>{rde_xml}</xDE>"
-            "</rEnviDe></env:Body></env:Envelope>"
-        )
-        resp = requests.post(
-            url,
-            data=envelope.encode("utf-8"),
+        Los errores de red se levantan como ``EdiTransportError``.
+        """
+        status_code, body = self._l10n_py_rest_request(
+            "POST",
+            sifen_ws.endpoint(self.environment, service),
+            operation,
+            "SIFEN",
+            data=sifen_ws.envelope(root_tag, content),
             headers={
                 "Content-Type": "application/xml; charset=utf-8",
                 "User-Agent": "odoo-l10n-py-edi",
             },
-            cert=(cert_path, key_path),
-            timeout=90,
+            expect_json=False,
+            cdc=cdc,
+            # SIFEN puede tardar más de un minuto en contestar: un corte antes
+            # de tiempo deja el envío en estado incierto
+            timeout=max(self.timeout or 0, 90),
+            cert=transmissao._get_cert_files(),
         )
-        # El SET responde los errores de validación con HTTP 400 y, a veces,
-        # Content-Type text/html, pero el cuerpo es un SOAP válido
-        # (rRetEnviDe/gResProc). Parseamos por contenido: si el cuerpo es XML
-        # lo devolvemos; sólo abortamos si no lo es.
-        body = resp.content or b""
-        if body.lstrip().startswith(b"<"):
-            return body
-        resp.raise_for_status()
-        return body
+        return status_code, sifen_ws.parse(body), body
+
+    @staticmethod
+    def _sifen_sign(root, transmissao):
+        cert_path, key_path = transmissao._get_cert_files()
+        return sifen_ws.sign(
+            root, Path(key_path).read_bytes(), Path(cert_path).read_bytes()
+        )
+
+    def _sifen_sign_rde(self, rde, transmissao):
+        root = etree.fromstring(self._sifen_serialize_rde(rde).encode("utf-8"))
+        return self._sifen_sign(root, transmissao)
+
+    def _sifen_sign_document(self, invoice_data, transmissao):
+        """``{"cdc", "xml", "qr"}`` del DE firmado, listo para transmitir.
+
+        El dCarQR vive en gCamFuFD, FUERA del <DE> firmado, por lo que
+        inyectarlo no invalida la firma. Un documento con transmisión diferida
+        trae ``xmlFirmado``: se envía ese mismo XML, que es el del KuDE que ya
+        tiene el cliente.
+        """
+        signed_xml = invoice_data.get("xmlFirmado")
+        if signed_xml:
+            root = etree.fromstring(signed_xml.encode("utf-8"))
+            return {
+                "cdc": sifen_ws.nodes(root, "DE")[0].get("Id"),
+                "xml": signed_xml,
+                "qr": sifen_ws.text(root, "dCarQR") or False,
+            }
+        if int(invoice_data.get("tipoEmision") or 1) == 2:
+            raise UserError(
+                _(
+                    "SIFEN todavía no admite la emisión en contingencia (código "
+                    "1050). Cambie el tipo de emisión a Normal: si SIFEN no está "
+                    "disponible, el documento se puede transmitir hasta 72 horas "
+                    "después de la firma."
+                )
+            )
+        rde = self._sifen_build_rde(invoice_data)
+        signed_xml = self._sifen_sign_rde(rde, transmissao)
+        qr_link = self._sifen_qr_link_from_signed(signed_xml)
+        if qr_link:
+            signed_xml = self._sifen_inject_dcarqr(signed_xml, qr_link)
+        return {"cdc": rde.DE.Id, "xml": signed_xml, "qr": qr_link}
+
+    def _sifen_send_document(self, invoice_data):
+        """Firma el DE y lo transmite por el servicio síncrono."""
+        with self._sifen_certificate() as transmissao:
+            try:
+                document = self._sifen_sign_document(invoice_data, transmissao)
+            except Exception as e:  # noqa: BLE001 - no se llegó a transmitir
+                return self._sifen_sign_error(e)
+            return self._sifen_send_signed(document, transmissao)
+
+    def _sifen_sign_error(self, error):
+        if not isinstance(error, UserError):
+            _logger.exception("No se pudo firmar el DE")
+        return self._error_result(str(error), retryable=False)
+
+    def _sifen_send_signed(self, document, transmissao):
+        cdc = document["cdc"]
+        try:
+            status_code, root, body = self._sifen_request(
+                "recibe",
+                "rEnviDe",
+                f"<xDE>{sifen_ws.strip_declaration(document['xml'])}</xDE>",
+                "send",
+                transmissao,
+                cdc=cdc,
+            )
+        except EdiTransportError as e:
+            return self._l10n_py_transport_result(e, e.code, pending=document)
+        if root is None or not sifen_ws.messages(root):
+            return self._sifen_unexpected_response(status_code, body)
+        return self._sifen_document_result(
+            root, document, sifen_ws.text(root, "dFecProc"), transmissao
+        )
+
+    def _sifen_unexpected_response(self, status_code, body, query=False):
+        """Respuesta sin resultado de SIFEN (SOAP Fault, página de error...).
+
+        En una consulta nunca es un rechazo: no dice nada del documento.
+        """
+        detail = body.decode("utf-8", "replace")[:500] if body else ""
+        message = _("Respuesta inesperada de SIFEN (HTTP %(status)s): %(detail)s") % {
+            "status": status_code,
+            "detail": detail,
+        }
+        if query:
+            return self._error_result(message, raw=detail)
+        return self._l10n_py_http_result(status_code, [("", message)], raw=detail)
+
+    def _sifen_document_result(self, node, document, processed_at, transmissao):
+        """Resultado de un DE a partir de su protocolo de procesamiento
+        (rProtDe del envío síncrono o gResProcLote del lote)."""
+        messages = sifen_ws.messages(node)
+        codes = [code for code, _message in messages]
+        errors = [(code, message, "sifen") for code, message in messages]
+        if any(code in _UNAVAILABLE for code in codes):
+            return self._make_result("error", errors=errors, retryable=True)
+        status = sifen_ws.status(sifen_ws.text(node, "dEstRes"))
+        if status == "rejected" and _CDC_DUPLICATED in codes:
+            # El CDC lleva un código aleatorio: si SIFEN ya lo tiene, es este
+            # mismo documento, aprobado en un intento anterior sin respuesta
+            result = self._sifen_query_document(document["cdc"], transmissao)
+            if result["status"] == "accepted":
+                result["result"]["deList"][0].update(
+                    {k: document[k] for k in ("xml", "qr") if document.get(k)}
+                )
+                return result
+        doc = dict(
+            document,
+            status=status,
+            code=codes[0] if codes else "",
+            message="\n".join(f"[{code}] {message}" for code, message in messages),
+        )
+        if status != "rejected":
+            doc["protocol"] = sifen_ws.text(node, "dProtAut")
+            doc["approval_date"] = processed_at
+        return self._make_result(
+            status, documents=[doc], errors=errors if status != "accepted" else []
+        )
+
+    # --- Lotes
+
+    def _sifen_send_documents(self, documents_data):
+        """Envía por lotes: un tipo de documento por lote y hasta 50 DE.
+
+        Un documento que queda solo va por el servicio síncrono, que contesta
+        en el momento.
+        """
+        results = [None] * len(documents_data)
+        groups = {}
+        with self._sifen_certificate() as transmissao:
+            for index, data in enumerate(documents_data):
+                try:
+                    document = self._sifen_sign_document(data, transmissao)
+                except Exception as e:  # noqa: BLE001 - no se llegó a transmitir
+                    results[index] = self._sifen_sign_error(e)
+                    continue
+                # posiciones 1-2 del CDC: tipo de documento
+                groups.setdefault(document["cdc"][:2], []).append((index, document))
+            for items in groups.values():
+                for lot, zipped in sifen_ws.split_lots(items, lambda i: i[1]["xml"]):
+                    try:
+                        if len(lot) == 1:
+                            sent = [self._sifen_send_signed(lot[0][1], transmissao)]
+                        else:
+                            sent = self._sifen_send_lot(
+                                [document for _index, document in lot],
+                                zipped,
+                                transmissao,
+                            )
+                    except Exception as e:  # noqa: BLE001 - no afecta a otros lotes
+                        _logger.exception("Error enviando un lote a SIFEN")
+                        sent = [
+                            self._l10n_py_transport_result(
+                                EdiTransportError(str(e), uncertain=True),
+                                "SIFEN",
+                                pending=document,
+                            )
+                            for _index, document in lot
+                        ]
+                    for (index, _document), result in zip(lot, sent, strict=True):
+                        results[index] = result
+        return results
+
+    def _sifen_send_lot(self, documents, zipped, transmissao):
+        """Transmite un lote y devuelve un resultado por documento."""
+        try:
+            status_code, root, body = self._sifen_request(
+                "recibe_lote",
+                "rEnvioLote",
+                f"<xDE>{zipped}</xDE>",
+                "send",
+                transmissao,
+            )
+        except EdiTransportError as e:
+            return [
+                self._l10n_py_transport_result(e, e.code, pending=document)
+                for document in documents
+            ]
+        messages = sifen_ws.messages(root) if root is not None else []
+        if not messages:
+            return [
+                self._sifen_unexpected_response(status_code, body) for _doc in documents
+            ]
+        code, message = messages[0]
+        lot_number = sifen_ws.text(root, "dProtConsLote")
+        if code == "0300" and lot_number:
+            return [
+                self._make_result(
+                    "processing",
+                    documents=[
+                        dict(
+                            document,
+                            code=code,
+                            message=_("Lote %(lot)s recibido por SIFEN; en proceso")
+                            % {"lot": lot_number},
+                        )
+                    ],
+                    batch_id=lot_number,
+                )
+                for document in documents
+            ]
+        # SIFEN no encoló el lote: ningún documento fue evaluado
+        return [
+            self._make_result(
+                "error",
+                errors=[(code, message, "sifen")],
+                retryable=code in _UNAVAILABLE,
+            )
+            for _doc in documents
+        ]
 
     def _sifen_inject_dcarqr(self, signed_xml, qr_link):
         """Añade gCamFuFD/dCarQR al final del rDE (después de la firma).
@@ -199,48 +415,13 @@ class EDIConnector(models.Model):
         )
         return new_xml if count else signed_xml
 
-    def _sifen_build_recibe_response(self, raw, cdc, signed_xml, qr_link):
-        """Parsea la respuesta rRetEnviDe/rProtDE y arma el dict estándar."""
-        from lxml import etree
-
-        root = etree.fromstring(raw)
-
-        def text(name):
-            nodes = root.xpath(f"//*[local-name()='{name}']")
-            return nodes[0].text if nodes and nodes[0].text else ""
-
-        estado = text("dEstRes")  # "Aprobado" / "Rechazado"
-        if estado == "Aprobado":
-            return {
-                "success": True,
-                "result": {
-                    "deList": [
-                        {
-                            "cdc": text("Id") or cdc,
-                            "xml": signed_xml,
-                            "qr": qr_link,
-                            "protocol": text("dProtAut"),
-                        }
-                    ]
-                },
-            }
-        errors = []
-        for proc in root.xpath("//*[local-name()='gResProc']"):
-            cod = proc.xpath("./*[local-name()='dCodRes']/text()")
-            msg = proc.xpath("./*[local-name()='dMsgRes']/text()")
-            errors.append(f"[{cod[0] if cod else ''}] {msg[0] if msg else ''}")
-        return {"success": False, "error": "\n".join(errors) or "Error SIFEN"}
-
     def _sifen_preview_qr(self, invoice_data):
         """Construye CDC + dCarQR firmando localmente, SIN transmitir."""
         self.ensure_one()
         rde = self._sifen_build_rde(invoice_data)
-        transmissao = self._sifen_get_transmissao_de()
-        try:
+        with self._sifen_certificate() as transmissao:
             qr_link = self._sifen_build_qr_link(rde, invoice_data, transmissao)
             return {"cdc": rde.DE.Id, "qr": qr_link}
-        finally:
-            transmissao.cleanup()
 
     def _sifen_qr_values_from_signed_xml(self, signed_xml):
         """Extrae del XML FIRMADO los valores del QR.
@@ -248,8 +429,6 @@ class EDIConnector(models.Model):
         Lee exactamente los mismos campos que la librería oficial de la SET
         (facturacionelectronicapy-qrgen), garantizando paridad con el documento.
         """
-        from lxml import etree
-
         root = etree.fromstring(signed_xml.encode("utf-8"))
 
         def first(name):
@@ -308,8 +487,7 @@ class EDIConnector(models.Model):
     def _sifen_build_qr_link(self, rde, invoice_data, transmissao):
         """Firma el DE y devuelve el enlace dCarQR (usado por la previsualización)."""
         try:
-            xml_de = self._sifen_serialize_rde(rde)
-            signed_xml = transmissao._sign_xml(xml_de, rde.DE.Id)
+            signed_xml = self._sifen_sign_rde(rde, transmissao)
         except Exception as exc:
             _logger.warning("No se pudo firmar el DE para el QR: %s", exc)
             return False
@@ -360,138 +538,208 @@ class EDIConnector(models.Model):
         )
         return xml
 
-    def _sifen_check_status(self, cdc):
-        """Check document status via SIFEN consultation."""
-        self.ensure_one()
-        consulta = self._sifen_get_consulta()
-        try:
-            result = consulta.consultar_de(cdc)
-            if hasattr(result, "rProtDe") and result.rProtDe:
-                estado = getattr(result.rProtDe, "dEstRes", "")
-                return {
-                    "success": estado == "Aprobado",
-                    "result": {"status": estado, "cdc": cdc},
+    # --- Consultas
+
+    def _sifen_check_status(self, ref):
+        """Estado de un DE (CDC, 44 dígitos) o de un lote (su número)."""
+        ref = str(ref)
+        with self._sifen_certificate() as transmissao:
+            try:
+                if len(ref) == 44:
+                    return self._sifen_check_document(ref, transmissao)
+                return self._sifen_query_lot("dProtConsLote", ref, transmissao)
+            except EdiTransportError as e:
+                return self._l10n_py_transport_result(e, e.code, idempotent=True)
+
+    def _sifen_check_document(self, cdc, transmissao):
+        result = self._sifen_query_document(cdc, transmissao)
+        if result.get("not_found"):
+            # La consulta por CDC solo conoce documentos aprobados: el DE puede
+            # estar en un lote en proceso o haber sido rechazado en él
+            lot = self._sifen_query_lot("dCDC", cdc, transmissao, only_cdc=cdc)
+            if not lot.get("not_found"):
+                # incluye el error de esta consulta: sin confirmar que no hay
+                # un lote en curso no se puede dar el DE por no recibido
+                return lot
+        return result
+
+    def _sifen_query_document(self, cdc, transmissao):
+        """Consulta por CDC (siConsDE)."""
+        status_code, root, body = self._sifen_request(
+            "consulta",
+            "rEnviConsDeRequest",
+            f"<dCDC>{cdc}</dCDC>",
+            "status",
+            transmissao,
+            cdc=cdc,
+        )
+        code = sifen_ws.text(root, "dCodRes") if root is not None else ""
+        if not code:
+            return self._sifen_unexpected_response(status_code, body, query=True)
+        message = sifen_ws.text(root, "dMsgRes")
+        if code == "0422":
+            protocol, cancelled = sifen_ws.document_container(root)
+            return self._make_result(
+                "accepted",
+                documents=[
+                    {
+                        "cdc": cdc,
+                        "protocol": protocol,
+                        "code": code,
+                        "message": message,
+                        "cancelled": cancelled,
+                    }
+                ],
+            )
+        result = self._error_result(message, code=code, source="sifen")
+        if code == "0420":
+            result["not_found"] = True
+        return result
+
+    def _sifen_query_lot(self, tag, value, transmissao, only_cdc=None):
+        """Consulta de resultado de lote (siResultLoteDE), por número de lote o
+        por el CDC de uno de sus documentos."""
+        status_code, root, body = self._sifen_request(
+            "consulta_lote",
+            "rEnviConsLoteDe",
+            f"<{tag}>{escape(value)}</{tag}>",
+            "status",
+            transmissao,
+            cdc=only_cdc,
+        )
+        code = sifen_ws.text(root, "dCodResLot") if root is not None else ""
+        if not code:
+            return self._sifen_unexpected_response(status_code, body, query=True)
+        message = sifen_ws.text(root, "dMsgResLot")
+        if code == "0361":
+            return self._make_result("processing")
+        if code == "0362":
+            processed_at = sifen_ws.text(root, "dFecProc")
+            documents, errors = [], []
+            for node in sifen_ws.nodes(root, "gResProcLote"):
+                cdc = sifen_ws.text(node, "id")
+                if only_cdc and cdc != only_cdc:
+                    continue
+                result = self._sifen_document_result(
+                    node, {"cdc": cdc}, processed_at, transmissao
+                )
+                for document in result["result"]["deList"]:
+                    documents.append(dict(document, status=result["status"]))
+                # el prefijo permite separar los errores de cada documento
+                errors += [
+                    dict(error, message=f"[{cdc}] {error['message']}")
+                    for error in result["errors"]
+                ]
+            if documents:
+                statuses = {document["status"] for document in documents}
+                return self._make_result(
+                    statuses.pop() if len(statuses) == 1 else "processing",
+                    documents=documents,
+                    errors=errors,
+                )
+        result = self._error_result(message, code=code, source="sifen")
+        if code not in _UNAVAILABLE:
+            # 0360 lote inexistente, 0364 de más de 48 h: decide la consulta por CDC
+            result["not_found"] = True
+        return result
+
+    def _sifen_query_ruc(self, ruc):
+        ruc = re.sub(r"[.\s]", "", str(ruc or "")).split("-")[0].upper()
+        if not re.fullmatch(r"[1-9][0-9]{1,6}[0-9A-D]", ruc):
+            raise UserError(_("El RUC '%s' no es válido.") % ruc)
+        with self._sifen_certificate() as transmissao:
+            status_code, root, _body = self._sifen_request(
+                "consulta_ruc",
+                "rEnviConsRUC",
+                f"<dRUCCons>{ruc}</dRUCCons>",
+                "status",
+                transmissao,
+            )
+        code = sifen_ws.text(root, "dCodRes") if root is not None else ""
+        if code != "0502":
+            raise UserError(
+                _("SIFEN no devolvió datos del RUC %(ruc)s: %(error)s")
+                % {
+                    "ruc": ruc,
+                    "error": f"[{code}] {sifen_ws.text(root, 'dMsgRes')}"
+                    if code
+                    else f"HTTP {status_code}",
                 }
-            return {"success": False, "error": "Sin respuesta del SIFEN"}
-        except Exception as e:
-            _logger.error("SIFEN check_status error: %s", str(e))
-            return {"success": False, "error": str(e)}
-        finally:
-            consulta.cleanup()
+            )
+        return {
+            "ruc": sifen_ws.text(root, "dRUCCons") or ruc,
+            "name": sifen_ws.text(root, "dRazCons"),
+            "status": sifen_ws.text(root, "dCodEstCons"),
+            "status_description": sifen_ws.text(root, "dDesEstCons"),
+            "electronic": sifen_ws.text(root, "dRUCFactElec") == "S",
+        }
 
-    def _sifen_cancel_document(self, cdc, reason=""):
-        """Cancel document via SIFEN cancellation event (TrGeVeCan)."""
+    # --- Eventos
+
+    def _sifen_send_event(self, event_type, payload):
+        """Firma y registra un evento (siRecepEvento). Resultado normalizado."""
         self.ensure_one()
-        evento = self._sifen_get_evento()
-        try:
-            cancel_event = TrGeVeCan(
-                Id=cdc,
-                mOtEve=reason or "Cancelación solicitada por el emisor",
-            )
-            now_str = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-            empty_signature = Signature(
-                SignedInfo=SignedInfo(
-                    CanonicalizationMethod=CanonicalizationMethod(Algorithm=""),
-                    SignatureMethod=SignatureMethod(Algorithm=""),
-                ),
-                SignatureValue=SignatureValue(),
-            )
-            r_eve = TrEve(
-                dFecFirma=now_str,
-                dVerFor="150",
-                gGroupTiEvt=TgGroupEvt(rGeVeCan=cancel_event),
-                Id="1",
-            )
-            r_ges_eve = TrGesEve(rEve=r_eve, Signature=empty_signature)
-            grupo = TgGroupGesEve(rGesEve=[r_ges_eve])
-
-            result = evento.enviar_evento(grupo)
-            _logger.info("SIFEN cancel result for CDC %s: %s", cdc, result)
-
-            if hasattr(result, "gResProcEVe") and result.gResProcEVe:
-                proc = result.gResProcEVe
-                if hasattr(proc, "dEstRes") and proc.dEstRes == "Aprobado":
-                    return {"success": True}
-                error_msg = getattr(proc, "dMsgRes", "Error desconocido")
-                return {"success": False, "error": error_msg}
-
-            return {"success": False, "error": "Sin respuesta del SIFEN"}
-        except Exception as e:
-            _logger.error("SIFEN cancel error: %s", str(e))
-            return {"success": False, "error": str(e)}
-        finally:
-            evento.cleanup()
-
-    def _sifen_inutilize_range(self, data):
-        """Inutilize document number range via SIFEN event (TrGeVeInu)."""
-        self.ensure_one()
-        evento = self._sifen_get_evento()
-        try:
-            doc_type = data.get("tipoDocumento", 1)
-            inu_event = TrGeVeInu(
-                dNumTim=data.get("timbrado", ""),
-                dEst=data.get("establecimiento", "001"),
-                dPunExp=data.get("punto", "001"),
-                dNumIn=data.get("numeroDesde", "0000001"),
-                dNumFin=data.get("numeroHasta", "0000001"),
-                iTiDE=_DOC_TYPE_TO_EVENTO.get(doc_type, TiTiDeev.VALUE_1),
-                mOtEve=data.get("motivo", "Inutilización de números"),
-            )
-            now_str = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-            empty_signature = Signature(
-                SignedInfo=SignedInfo(
-                    CanonicalizationMethod=CanonicalizationMethod(Algorithm=""),
-                    SignatureMethod=SignatureMethod(Algorithm=""),
-                ),
-                SignatureValue=SignatureValue(),
-            )
-            r_eve = TrEve(
-                dFecFirma=now_str,
-                dVerFor="150",
-                gGroupTiEvt=TgGroupEvt(rGeVeInu=inu_event),
-                Id="1",
-            )
-            r_ges_eve = TrGesEve(rEve=r_eve, Signature=empty_signature)
-            grupo = TgGroupGesEve(rGesEve=[r_ges_eve])
-
-            result = evento.enviar_evento(grupo)
-            _logger.info("SIFEN inutilize result: %s", result)
-
-            if hasattr(result, "gResProcEVe") and result.gResProcEVe:
-                proc = result.gResProcEVe
-                if hasattr(proc, "dEstRes") and proc.dEstRes == "Aprobado":
-                    return {"success": True}
-                error_msg = getattr(proc, "dMsgRes", "Error desconocido")
-                return {"success": False, "error": error_msg}
-
-            return {"success": False, "error": "Sin respuesta del SIFEN"}
-        except Exception as e:
-            _logger.error("SIFEN inutilize error: %s", str(e))
-            return {"success": False, "error": str(e)}
-        finally:
-            evento.cleanup()
+        if event_type not in event_builder.EVENT_TYPES:
+            return super().send_event(event_type, payload)
+        cdc = payload.get("cdc")
+        # rEve/@Id: identificador propio, hasta 10 dígitos
+        event_id = sifen_ws.message_id() % 9999999999 + 1
+        event = event_builder.build_event(event_type, payload, event_id)
+        with self._sifen_certificate() as transmissao:
+            signed = self._sifen_sign(event, transmissao)
+            try:
+                status_code, root, body = self._sifen_request(
+                    "evento",
+                    "rEnviEventoDe",
+                    event_builder.event_message([signed]),
+                    "cancel" if event_type == "cancel" else "event",
+                    transmissao,
+                    cdc=cdc,
+                )
+            except EdiTransportError as e:
+                # Cancelación sin respuesta: la resuelve la consulta del DE
+                pending = {"cdc": cdc} if event_type == "cancel" else None
+                return self._l10n_py_transport_result(e, e.code, pending=pending)
+        messages = sifen_ws.messages(root) if root is not None else []
+        if not messages:
+            return self._sifen_unexpected_response(status_code, body)
+        codes = [code for code, _message in messages]
+        errors = [(code, message, "sifen") for code, message in messages]
+        if any(code in _UNAVAILABLE for code in codes):
+            return self._make_result("error", errors=errors, retryable=True)
+        status = sifen_ws.status(sifen_ws.text(root, "dEstRes"))
+        if event_type == "cancel" and codes == [_EVENT_DUPLICATED]:
+            status = "accepted"  # ya estaba cancelado
+        return self._make_result(
+            status,
+            documents=[
+                {
+                    "cdc": cdc,
+                    "event_id": str(event_id),
+                    "protocol": sifen_ws.text(root, "dProtAut"),
+                    "code": codes[0],
+                    "message": messages[0][1],
+                }
+            ],
+            errors=errors if status != "accepted" else [],
+        )
 
     def _sifen_test_connection(self):
-        """Test mTLS connection by querying company RUC."""
+        """Prueba la conexión mTLS consultando el RUC de la propia empresa."""
         self.ensure_one()
-        consulta = self._sifen_get_consulta()
         try:
-            result = consulta.consultar_ruc(self.company_id.l10n_py_ruc)
-            _logger.info("SIFEN test_connection result: %s", result)
-            return {
-                "type": "ir.actions.client",
-                "tag": "display_notification",
-                "params": {
-                    "title": _("Conexión Exitosa"),
-                    "message": _("La conexión con SIFEN fue verificada correctamente."),
-                    "type": "success",
-                    "sticky": False,
-                },
-            }
+            data = self._sifen_query_ruc(self.company_id.l10n_py_ruc)
         except Exception as e:
             raise UserError(_("Error de conexión con SIFEN: %s") % str(e)) from e
-        finally:
-            consulta.cleanup()
+        return self._notify(
+            _("Conexión Exitosa"),
+            _("SIFEN respondió por el RUC %(ruc)s: %(name)s (%(status)s).")
+            % {
+                "ruc": data["ruc"],
+                "name": data["name"],
+                "status": data["status_description"] or data["status"],
+            },
+        )
 
     # === pysifen helpers ===
 
@@ -504,14 +752,6 @@ class EDIConnector(models.Model):
     def _sifen_get_transmissao_de(self):
         cert, pwd = self._sifen_get_pkcs12()
         return TransmissaoDE(self._sifen_get_ambiente(), cert, pwd)
-
-    def _sifen_get_consulta(self):
-        cert, pwd = self._sifen_get_pkcs12()
-        return ConsultaSIFEN(self._sifen_get_ambiente(), cert, pwd)
-
-    def _sifen_get_evento(self):
-        cert, pwd = self._sifen_get_pkcs12()
-        return TransmissaoEvento(self._sifen_get_ambiente(), cert, pwd)
 
     def _sifen_preview_document(self, invoice_data):
         """Build RDe and serialize to XML without signing or sending."""
@@ -614,36 +854,3 @@ class EDIConnector(models.Model):
             "telefono": phone,
             "email": partner.email or "",
         }
-
-    def _sifen_process_response(self, result, rde):
-        """Process RRetEnviDe into standard response dict."""
-        signed_xml = ""
-        if hasattr(rde, "to_xml"):
-            signed_xml = rde.to_xml()
-
-        if (
-            hasattr(result, "rProtDe")
-            and result.rProtDe
-            and getattr(result.rProtDe, "dEstRes", "") == "Aprobado"
-        ):
-            return {
-                "success": True,
-                "result": {
-                    "deList": [
-                        {
-                            "cdc": getattr(result.rProtDe, "Id", ""),
-                            "xml": signed_xml,
-                        }
-                    ],
-                },
-            }
-
-        errors = []
-        if hasattr(result, "rProtDe") and result.rProtDe:
-            if hasattr(result.rProtDe, "gResProc"):
-                for proc in result.rProtDe.gResProc:
-                    errors.append(
-                        f"[{getattr(proc, 'dCodRes', '')}] "
-                        f"{getattr(proc, 'dMsgRes', '')}"
-                    )
-        return {"success": False, "error": "\n".join(errors) or "Error SIFEN"}
