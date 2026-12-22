@@ -379,7 +379,9 @@ class EDIConnector(models.Model):
                         dict(
                             document,
                             code=code,
-                            message=_("Lote %(lot)s recibido por SIFEN; en proceso")
+                            message=self.env._(
+                                "Lote %(lot)s recibido por SIFEN; en proceso"
+                            )
                             % {"lot": lot_number},
                         )
                     ],
