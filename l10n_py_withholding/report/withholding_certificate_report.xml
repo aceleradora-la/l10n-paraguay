@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <template id="report_withholding_certificate_document">
+        <t t-call="web.external_layout">
+            <t t-set="o" t-value="o.with_context(lang=o.partner_id.lang)" />
+            <div class="page">
+                <h2>
+                    Comprobante de retención
+                    <span t-if="o.number" t-field="o.number" />
+                </h2>
+                <div t-if="o.state == 'cancelled'" class="alert alert-danger">
+                    ANULADO
+                </div>
+                <div t-elif="o.state != 'issued'" class="alert alert-warning">
+                    Documento interno sin valor fiscal: el comprobante todavía no fue
+                    emitido en Tesakã.
+                </div>
+                <div t-else="" class="alert alert-info">
+                    Copia interna del comprobante emitido en Tesakã.
+                    <t t-if="o.control_number">
+                        Número de control: <span t-field="o.control_number" />
+                    </t>
+                </div>
+                <div class="row mb-4">
+                    <div class="col-6">
+                        <strong>Sujeto retenido</strong>
+                        <div t-field="o.partner_id.name" />
+                        <div>RUC / identificación: <span
+                            t-field="o.partner_id.vat"
+                        /></div>
+                    </div>
+                    <div class="col-6">
+                        <div>Fecha de retención: <span t-field="o.date" /></div>
+                        <div>Comprobante de venta: <span
+                            t-out="o.move_id.l10n_latam_document_number or o.move_id.ref or o.move_id.name"
+                        /></div>
+                        <div>Fecha del comprobante: <span
+                            t-field="o.move_id.invoice_date"
+                        /></div>
+                        <div t-if="o.move_id.l10n_py_supplier_timbrado">Timbrado: <span
+                            t-field="o.move_id.l10n_py_supplier_timbrado"
+                        /></div>
+                    </div>
+                </div>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Concepto</th>
+                            <th class="text-end">Base</th>
+                            <th class="text-end">Porcentaje</th>
+                            <th class="text-end">Retenido</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="o.line_ids" t-as="line">
+                            <td>
+                                <span t-field="line.tax_id.name" />
+                            </td>
+                            <td class="text-end">
+                                <span t-field="line.base_amount" />
+                            </td>
+                            <td class="text-end">
+                                <span
+                                t-out="('%g' % line.tax_id.l10n_py_withholding_percentage).replace('.', ',')"
+                            />%
+                                <t
+                                t-if="line.tax_id.l10n_py_withholding_type == 'iva'"
+                            >del IVA</t>
+                            </td>
+                            <td class="text-end">
+                                <span t-field="line.amount" />
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3">Total retenido</th>
+                            <th class="text-end">
+                                <span t-field="o.amount_total" />
+                            </th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_withholding_certificate">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t
+                    t-call="l10n_py_withholding.report_withholding_certificate_document"
+                />
+            </t>
+        </t>
+    </template>
+
+    <record id="action_report_withholding_certificate" model="ir.actions.report">
+        <field name="name">Comprobante de retención</field>
+        <field name="model">l10n_py.withholding.certificate</field>
+        <field name="report_type">qweb-pdf</field>
+        <field
+            name="report_name"
+        >l10n_py_withholding.report_withholding_certificate</field>
+        <field
+            name="report_file"
+        >l10n_py_withholding.report_withholding_certificate</field>
+        <field name="binding_model_id" ref="model_l10n_py_withholding_certificate" />
+        <field name="binding_type">report</field>
+    </record>
+</odoo>

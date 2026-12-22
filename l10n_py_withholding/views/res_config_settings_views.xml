@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.form.l10n_py_withholding</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="account.res_config_settings_view_form" />
+        <field name="arch" type="xml">
+            <block id="print_vendor_checks_setting_container" position="after">
+                <block
+                    title="Retenciones de Paraguay"
+                    id="l10n_py_withholding"
+                    invisible="country_code != 'PY'"
+                >
+                    <setting
+                        string="Agente de retención de IVA"
+                        company_dependent="1"
+                        help="Déjelo vacío si la empresa no está designada ni es exportadora: no se retiene IVA a proveedores del país."
+                    >
+                        <field name="l10n_py_iva_withholding_agent" />
+                    </setting>
+                    <setting
+                        company_dependent="1"
+                        help="100% del IVA de las operaciones gravadas de proveedores del exterior."
+                    >
+                        <field name="l10n_py_withhold_non_residents" />
+                    </setting>
+                </block>
+            </block>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_l10n_py_tesaka_import_form" model="ir.ui.view">
+        <field name="name">l10n_py.tesaka.import.form</field>
+        <field name="model">l10n_py.tesaka.import</field>
+        <field name="arch" type="xml">
+            <form>
+                <p>
+                    Suba el archivo que genera Tesakã al exportar los comprobantes
+                    enviados. Odoo toma de ahí el número y el número de control.
+                </p>
+                <group>
+                    <field name="file" filename="filename" />
+                    <field name="filename" invisible="1" />
+                    <field name="company_id" groups="base.group_multi_company" />
+                </group>
+                <footer>
+                    <button
+                        name="action_import"
+                        type="object"
+                        string="Leer números"
+                        class="btn-primary"
+                    />
+                    <button special="cancel" string="Cancelar" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_py_tesaka_import" model="ir.actions.act_window">
+        <field name="name">Leer números de Tesakã</field>
+        <field name="res_model">l10n_py.tesaka.import</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

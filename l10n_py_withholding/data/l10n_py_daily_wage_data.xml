@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <record id="daily_wage_2025_07" model="l10n_py.daily.wage">
+        <field name="date_from">2025-07-01</field>
+        <field name="amount">111502</field>
+        <field name="reference">Decreto N° 4122/2025</field>
+    </record>
+    <record id="daily_wage_2026_07" model="l10n_py.daily.wage">
+        <field name="date_from">2026-07-01</field>
+        <field name="amount">117077</field>
+        <field name="reference">Decreto N° 6225/2026</field>
+    </record>
+</odoo>
