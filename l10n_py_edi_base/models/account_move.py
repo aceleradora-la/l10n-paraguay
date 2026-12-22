@@ -1346,6 +1346,8 @@ class AccountMove(models.Model):
         company = self.company_id
         if not company.l10n_py_ruc:
             errors.append(_("Configure el RUC de la empresa"))
+        if not company.l10n_py_economic_activity_ids:
+            errors.append(_("Configure al menos una actividad económica en la empresa"))
         if (
             not self.env["l10n_py.edi.connector"]
             .sudo()

@@ -1,7 +1,8 @@
 # Configuration
 
-1. **Company**: RUC (without check digit), trade name, economic activity,
-   SET department/district/city codes.
+1. **Company**: RUC (without check digit), trade name, SET
+   department/district/city codes and the economic activities listed in the
+   RUC certificate (up to 9; the first one is the main activity).
 2. **Connector** (*Facturación Electrónica > Configuración > Conectores*, group
    *EDI Paraguay / Responsable*): one connector per company; choose the
    provider (`provider_type`), the environment (test / production) and the

@@ -38,13 +38,14 @@
                                     t-field="doc.company_id.l10n_py_ruc_full"
                                 />
                                 </div>
-                                <t t-if="doc.company_id.l10n_py_economic_activity">
-                                    <div style="font-size: 10px; margin-bottom: 1px;">
-                                        Act. Econ.: <span
-                                        t-field="doc.company_id.l10n_py_economic_activity"
-                                    />
-                                    </div>
-                                </t>
+                                <div
+                                    t-foreach="doc.company_id.l10n_py_economic_activity_ids"
+                                    t-as="activity"
+                                    style="font-size: 10px; margin-bottom: 1px;"
+                                >
+                                    <t t-if="activity_first">Act. Econ.: </t>
+                                    <span t-field="activity.name" />
+                                </div>
                                 <div style="font-size: 10px; margin-bottom: 1px;">
                                     <span t-field="doc.company_id.street" />
                                     <t t-if="doc.company_id.street2">

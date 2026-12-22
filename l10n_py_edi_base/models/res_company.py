@@ -1,6 +1,10 @@
 # l10n_py_edi_base/models/res_company.py
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+
+# SIFEN admite hasta 9 actividades por emisor (gActEco)
+MAX_ECONOMIC_ACTIVITIES = 9
 
 
 class ResCompany(models.Model):
@@ -39,15 +43,12 @@ class ResCompany(models.Model):
         help="Nombre comercial o de fantasía de la empresa",
     )
 
-    l10n_py_economic_activity_code = fields.Char(
-        string="Código Actividad Económica",
-        size=8,
-        help="Código de actividad económica principal según SET",
-    )
-
-    l10n_py_economic_activity = fields.Char(
-        string="Descripción Actividad Económica",
-        help="Descripción de la actividad económica principal",
+    l10n_py_economic_activity_ids = fields.One2many(
+        "l10n_py.economic.activity",
+        "company_id",
+        string="Actividades Económicas",
+        help="Actividades de la constancia de RUC. La primera es la principal. "
+        "Se informan todas en los documentos electrónicos.",
     )
 
     # ============== CAMPOS DE UBICACIÓN (RELACIONADOS) ==============
@@ -72,6 +73,19 @@ class ResCompany(models.Model):
         readonly=True,
         help="Código de la ciudad según SET",
     )
+
+    # ============== CONSTRAINTS ==============
+
+    @api.constrains("l10n_py_economic_activity_ids")
+    def _check_l10n_py_economic_activity_ids(self):
+        for company in self:
+            if len(company.l10n_py_economic_activity_ids) > MAX_ECONOMIC_ACTIVITIES:
+                raise ValidationError(
+                    _(
+                        "SIFEN admite hasta %s actividades económicas por empresa.",
+                        MAX_ECONOMIC_ACTIVITIES,
+                    )
+                )
 
     # ============== COMPUTE METHODS ==============
 

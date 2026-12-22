@@ -1,6 +1,7 @@
 from . import edi_connector
 from . import edi_logging_mixin
 from . import account_move
+from . import l10n_py_economic_activity
 from . import res_company
 from . import product_template
 from . import l10n_py_edi_log
