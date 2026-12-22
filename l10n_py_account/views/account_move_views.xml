@@ -17,6 +17,10 @@
                     invisible="move_type not in ['out_invoice', 'out_refund'] or not l10n_py_authorization_id"
                     readonly="1"
                 />
+                <field
+                    name="l10n_py_supplier_timbrado"
+                    invisible="country_code != 'PY' or move_type not in ['in_invoice', 'in_refund']"
+                />
             </xpath>
 
             <!-- Agregar notebook con información fiscal paraguaya -->
