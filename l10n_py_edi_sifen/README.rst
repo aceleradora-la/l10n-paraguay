@@ -21,13 +21,13 @@ Paraguay - SIFEN Direct EDI Connector
     :target: http://www.gnu.org/licenses/lgpl-3.0-standalone.html
     :alt: License: LGPL-3
 .. |badge3| image:: https://img.shields.io/badge/github-OCA%2Fl10n--paraguay-lightgray.png?logo=github
-    :target: https://github.com/OCA/l10n-paraguay/tree/18.0/l10n_py_edi_sifen
+    :target: https://github.com/OCA/l10n-paraguay/tree/19.0/l10n_py_edi_sifen
     :alt: OCA/l10n-paraguay
 .. |badge4| image:: https://img.shields.io/badge/weblate-Translate%20me-F47D42.png
-    :target: https://translation.odoo-community.org/projects/l10n-paraguay-18-0/l10n-paraguay-18-0-l10n_py_edi_sifen
+    :target: https://translation.odoo-community.org/projects/l10n-paraguay-19-0/l10n-paraguay-19-0-l10n_py_edi_sifen
     :alt: Translate me on Weblate
 .. |badge5| image:: https://img.shields.io/badge/runboat-Try%20me-875A7B.png
-    :target: https://runboat.odoo-community.org/builds?repo=OCA/l10n-paraguay&target_branch=18.0
+    :target: https://runboat.odoo-community.org/builds?repo=OCA/l10n-paraguay&target_branch=19.0
     :alt: Try me on Runboat
 
 |badge1| |badge2| |badge3| |badge4| |badge5|
@@ -41,11 +41,19 @@ without intermediary services like FactPy or FacturaSend.
 
 Features:
 
-- Direct SOAP/mTLS communication with SIFEN
-- Digital signature via PKCS12 certificate
-- RDe (Documento Electrónico) building from invoice data
-- Support for FE, NCE, NDE, NRE, AFE document types
-- Test and Production environment support
+-  Direct SOAP/mTLS communication with SIFEN
+-  Digital signature via PKCS12 certificate
+-  RDe (Documento Electrónico) building from invoice data
+-  Support for FE, NCE, NDE, NRE, AFE document types
+-  Batch sending (``siRecepLoteDE``): up to 50 documents of the same
+   type per lot, with the result polled per document
+-  Signed events: cancellation, number inutilization, receiver
+   nomination and the four receiver events (receipt notice, conformity,
+   disconformity, unknown document)
+-  Deferred transmission while SIFEN is down: the document is signed and
+   its KuDE can be handed over; the same signed XML is transmitted later
+-  Status query by CDC or lot, and RUC query
+-  Test and Production environment support
 
 **Table of contents**
 
@@ -55,11 +63,15 @@ Features:
 Installation
 ============
 
-This module requires the ``pysifen`` Python library:
+This module needs the ``sifen`` and ``signxml`` Python libraries.
+Install them with the versions listed in the repository:
 
 ::
 
-   pip install sifen[transmissao]
+   pip install -r requirements.txt
+
+Do not install ``signxml`` 4 or later: it requires ``cryptography`` 43
+or later, which Odoo 19 does not support.
 
 Configuration
 =============
@@ -70,9 +82,16 @@ Configuration
 2. Go to **Accounting > Facturación Electrónica > Conectores** and
    create a new connector:
 
-   - Provider: **SIFEN Directo**
-   - Environment: **Pruebas** or **Producción**
-   - Company: select the company
+   -  Provider: **SIFEN Directo**
+
+   -  Environment: **Pruebas** or **Producción**
+
+   -  Company: select the company
+
+   -  **Enviar por lote** (enabled by default): documents sent together
+      travel through the lot service and are resolved by the cron.
+      Disable it to send them one by one and get each answer
+      immediately.
 
 3. Click **Probar Conexión** to verify the mTLS connection with SIFEN.
 
@@ -83,13 +102,37 @@ Once configured, invoices will be sent directly to SIFEN when clicking
 **Enviar a EDI** on the invoice form. The signed XML and KUDE PDF are
 stored on the invoice record.
 
+**Lots.** Selecting several invoices and sending them groups them by
+document type in lots of up to 50. They stay in *Procesando* until the
+cron *Verificar Estado EDI* (or **Consultar estado**) gets the result of
+each one. SIFEN recommends waiting at least 10 minutes before querying a
+lot. Never resend a document while its lot is being processed: SIFEN
+temporarily blocks a RUC that sends duplicates.
+
+**Events.** **Evento SIFEN** on an approved invoice nominates its
+receiver. Events on received documents are created from the *Eventos
+SIFEN* menu with the CDC of the supplier's document; they are signed
+with the company certificate.
+
+**SIFEN outage.** SIFEN does not accept the contingency emission type
+yet (``iTipEmi = 2`` is rejected with code 1050). **Emitir en
+contingencia** therefore signs the invoice as a normal emission,
+produces the KuDE and leaves it in *Para Enviar* with *Transmisión
+diferida*; the cron transmits that same XML when SIFEN is back. The
+limit is 72 hours from the signature: after that SIFEN approves the
+document with an observation, and after 720 hours it rejects it. With
+*Contingencia automática* enabled in the company this happens by itself
+when the connection cannot be established. A document that was sent
+without getting an answer is never deferred: its status is queried
+first.
+
 Bug Tracker
 ===========
 
 Bugs are tracked on `GitHub Issues <https://github.com/OCA/l10n-paraguay/issues>`_.
 In case of trouble, please check there if your issue has already been reported.
 If you spotted it first, help us to smash it by providing a detailed and welcomed
-`feedback <https://github.com/OCA/l10n-paraguay/issues/new?body=module:%20l10n_py_edi_sifen%0Aversion:%2018.0%0A%0A**Steps%20to%20reproduce**%0A-%20...%0A%0A**Current%20behavior**%0A%0A**Expected%20behavior**>`_.
+`feedback <https://github.com/OCA/l10n-paraguay/issues/new?body=module:%20l10n_py_edi_sifen%0Aversion:%2019.0%0A%0A**Steps%20to%20reproduce**%0A-%20...%0A%0A**Current%20behavior**%0A%0A**Expected%20behavior**>`_.
 
 Do not contact contributors directly about support or help with technical issues.
 
@@ -114,6 +157,6 @@ OCA, or the Odoo Community Association, is a nonprofit organization whose
 mission is to support the collaborative development of Odoo features and
 promote its widespread use.
 
-This module is part of the `OCA/l10n-paraguay <https://github.com/OCA/l10n-paraguay/tree/18.0/l10n_py_edi_sifen>`_ project on GitHub.
+This module is part of the `OCA/l10n-paraguay <https://github.com/OCA/l10n-paraguay/tree/19.0/l10n_py_edi_sifen>`_ project on GitHub.
 
 You are welcome to contribute. To learn how please visit https://odoo-community.org/page/Contribute.

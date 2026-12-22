@@ -1,0 +1,10 @@
+# generated from manifests external_dependencies
+cryptography
+num2words
+packaging
+python-stdnum
+qrcode
+requests
+sifen
+signxml<4
+xlsxwriter

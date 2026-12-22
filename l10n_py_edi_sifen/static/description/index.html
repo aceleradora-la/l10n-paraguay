@@ -374,7 +374,7 @@ ul.auto-toc {
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !! source digest: sha256:e3029b80608c89f1213730d48ee1cc243418756d6a9d7b0f8826b66c3b006e00
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! -->
-<p><a class="reference external image-reference" href="https://odoo-community.org/page/development-status"><img alt="Beta" src="https://img.shields.io/badge/maturity-Beta-yellow.png" /></a> <a class="reference external image-reference" href="http://www.gnu.org/licenses/lgpl-3.0-standalone.html"><img alt="License: LGPL-3" src="https://img.shields.io/badge/license-LGPL--3-blue.png" /></a> <a class="reference external image-reference" href="https://github.com/OCA/l10n-paraguay/tree/18.0/l10n_py_edi_sifen"><img alt="OCA/l10n-paraguay" src="https://img.shields.io/badge/github-OCA%2Fl10n--paraguay-lightgray.png?logo=github" /></a> <a class="reference external image-reference" href="https://translation.odoo-community.org/projects/l10n-paraguay-18-0/l10n-paraguay-18-0-l10n_py_edi_sifen"><img alt="Translate me on Weblate" src="https://img.shields.io/badge/weblate-Translate%20me-F47D42.png" /></a> <a class="reference external image-reference" href="https://runboat.odoo-community.org/builds?repo=OCA/l10n-paraguay&amp;target_branch=18.0"><img alt="Try me on Runboat" src="https://img.shields.io/badge/runboat-Try%20me-875A7B.png" /></a></p>
+<p><a class="reference external image-reference" href="https://odoo-community.org/page/development-status"><img alt="Beta" src="https://img.shields.io/badge/maturity-Beta-yellow.png" /></a> <a class="reference external image-reference" href="http://www.gnu.org/licenses/lgpl-3.0-standalone.html"><img alt="License: LGPL-3" src="https://img.shields.io/badge/license-LGPL--3-blue.png" /></a> <a class="reference external image-reference" href="https://github.com/OCA/l10n-paraguay/tree/19.0/l10n_py_edi_sifen"><img alt="OCA/l10n-paraguay" src="https://img.shields.io/badge/github-OCA%2Fl10n--paraguay-lightgray.png?logo=github" /></a> <a class="reference external image-reference" href="https://translation.odoo-community.org/projects/l10n-paraguay-19-0/l10n-paraguay-19-0-l10n_py_edi_sifen"><img alt="Translate me on Weblate" src="https://img.shields.io/badge/weblate-Translate%20me-F47D42.png" /></a> <a class="reference external image-reference" href="https://runboat.odoo-community.org/builds?repo=OCA/l10n-paraguay&amp;target_branch=19.0"><img alt="Try me on Runboat" src="https://img.shields.io/badge/runboat-Try%20me-875A7B.png" /></a></p>
 <p>Direct SIFEN (Sistema Integrado de Facturación Electrónica Nacional)
 connector for Paraguay electronic invoicing.</p>
 <p>This module extends the generic EDI connector from <tt class="docutils literal">l10n_py_edi_base</tt>
@@ -386,6 +386,14 @@ without intermediary services like FactPy or FacturaSend.</p>
 <li>Digital signature via PKCS12 certificate</li>
 <li>RDe (Documento Electrónico) building from invoice data</li>
 <li>Support for FE, NCE, NDE, NRE, AFE document types</li>
+<li>Batch sending (<tt class="docutils literal">siRecepLoteDE</tt>): up to 50 documents of the same
+type per lot, with the result polled per document</li>
+<li>Signed events: cancellation, number inutilization, receiver
+nomination and the four receiver events (receipt notice, conformity,
+disconformity, unknown document)</li>
+<li>Deferred transmission while SIFEN is down: the document is signed and
+its KuDE can be handed over; the same signed XML is transmitted later</li>
+<li>Status query by CDC or lot, and RUC query</li>
 <li>Test and Production environment support</li>
 </ul>
 <p><strong>Table of contents</strong></p>
@@ -404,10 +412,13 @@ without intermediary services like FactPy or FacturaSend.</p>
 </div>
 <div class="section" id="installation">
 <h2><a class="toc-backref" href="#toc-entry-1">Installation</a></h2>
-<p>This module requires the <tt class="docutils literal">pysifen</tt> Python library:</p>
+<p>This module needs the <tt class="docutils literal">sifen</tt> and <tt class="docutils literal">signxml</tt> Python libraries.
+Install them with the versions listed in the repository:</p>
 <pre class="literal-block">
-pip install sifen[transmissao]
+pip install -r requirements.txt
 </pre>
+<p>Do not install <tt class="docutils literal">signxml</tt> 4 or later: it requires <tt class="docutils literal">cryptography</tt> 43
+or later, which Odoo 19 does not support.</p>
 </div>
 <div class="section" id="configuration">
 <h2><a class="toc-backref" href="#toc-entry-2">Configuration</a></h2>
@@ -419,6 +430,10 @@ create a new connector:<ul>
 <li>Provider: <strong>SIFEN Directo</strong></li>
 <li>Environment: <strong>Pruebas</strong> or <strong>Producción</strong></li>
 <li>Company: select the company</li>
+<li><strong>Enviar por lote</strong> (enabled by default): documents sent together
+travel through the lot service and are resolved by the cron.
+Disable it to send them one by one and get each answer
+immediately.</li>
 </ul>
 </li>
 <li>Click <strong>Probar Conexión</strong> to verify the mTLS connection with SIFEN.</li>
@@ -429,13 +444,34 @@ create a new connector:<ul>
 <p>Once configured, invoices will be sent directly to SIFEN when clicking
 <strong>Enviar a EDI</strong> on the invoice form. The signed XML and KUDE PDF are
 stored on the invoice record.</p>
+<p><strong>Lots.</strong> Selecting several invoices and sending them groups them by
+document type in lots of up to 50. They stay in <em>Procesando</em> until the
+cron <em>Verificar Estado EDI</em> (or <strong>Consultar estado</strong>) gets the result of
+each one. SIFEN recommends waiting at least 10 minutes before querying a
+lot. Never resend a document while its lot is being processed: SIFEN
+temporarily blocks a RUC that sends duplicates.</p>
+<p><strong>Events.</strong> <strong>Evento SIFEN</strong> on an approved invoice nominates its
+receiver. Events on received documents are created from the <em>Eventos
+SIFEN</em> menu with the CDC of the supplier’s document; they are signed
+with the company certificate.</p>
+<p><strong>SIFEN outage.</strong> SIFEN does not accept the contingency emission type
+yet (<tt class="docutils literal">iTipEmi = 2</tt> is rejected with code 1050). <strong>Emitir en
+contingencia</strong> therefore signs the invoice as a normal emission,
+produces the KuDE and leaves it in <em>Para Enviar</em> with <em>Transmisión
+diferida</em>; the cron transmits that same XML when SIFEN is back. The
+limit is 72 hours from the signature: after that SIFEN approves the
+document with an observation, and after 720 hours it rejects it. With
+<em>Contingencia automática</em> enabled in the company this happens by itself
+when the connection cannot be established. A document that was sent
+without getting an answer is never deferred: its status is queried
+first.</p>
 </div>
 <div class="section" id="bug-tracker">
 <h2><a class="toc-backref" href="#toc-entry-4">Bug Tracker</a></h2>
 <p>Bugs are tracked on <a class="reference external" href="https://github.com/OCA/l10n-paraguay/issues">GitHub Issues</a>.
 In case of trouble, please check there if your issue has already been reported.
 If you spotted it first, help us to smash it by providing a detailed and welcomed
-<a class="reference external" href="https://github.com/OCA/l10n-paraguay/issues/new?body=module:%20l10n_py_edi_sifen%0Aversion:%2018.0%0A%0A**Steps%20to%20reproduce**%0A-%20...%0A%0A**Current%20behavior**%0A%0A**Expected%20behavior**">feedback</a>.</p>
+<a class="reference external" href="https://github.com/OCA/l10n-paraguay/issues/new?body=module:%20l10n_py_edi_sifen%0Aversion:%2019.0%0A%0A**Steps%20to%20reproduce**%0A-%20...%0A%0A**Current%20behavior**%0A%0A**Expected%20behavior**">feedback</a>.</p>
 <p>Do not contact contributors directly about support or help with technical issues.</p>
 </div>
 <div class="section" id="credits">
@@ -455,7 +491,7 @@ If you spotted it first, help us to smash it by providing a detailed and welcome
 <p>OCA, or the Odoo Community Association, is a nonprofit organization whose
 mission is to support the collaborative development of Odoo features and
 promote its widespread use.</p>
-<p>This module is part of the <a class="reference external" href="https://github.com/OCA/l10n-paraguay/tree/18.0/l10n_py_edi_sifen">OCA/l10n-paraguay</a> project on GitHub.</p>
+<p>This module is part of the <a class="reference external" href="https://github.com/OCA/l10n-paraguay/tree/19.0/l10n_py_edi_sifen">OCA/l10n-paraguay</a> project on GitHub.</p>
 <p>You are welcome to contribute. To learn how please visit <a class="reference external" href="https://odoo-community.org/page/Contribute">https://odoo-community.org/page/Contribute</a>.</p>
 </div>
 </div>
