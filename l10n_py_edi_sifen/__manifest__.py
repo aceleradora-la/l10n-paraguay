@@ -7,7 +7,13 @@
     "website": "https://github.com/OCA/l10n-paraguay",
     "license": "LGPL-3",
     "depends": ["l10n_py_edi_base"],
-    "external_dependencies": {"python": ["sifen"]},
+    "external_dependencies": {
+        "python": [
+            "packaging",  # Odoo lo necesita para leer el límite de versión de signxml
+            "sifen",
+            "signxml<4",  # signxml 4 exige cryptography>=43, incompatible con Odoo 19
+        ],
+    },
     "data": [
         "security/ir.model.access.csv",
         "views/edi_connector_views.xml",
