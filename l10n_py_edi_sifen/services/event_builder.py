@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 
 from lxml import etree
 
-from odoo import _
 from odoo.exceptions import UserError
 
 from .rde_builder import (
@@ -34,11 +33,11 @@ _EMAIL = re.compile(
 _NOMINATION_DOC_TYPES = (1, 2, 3, 4, 6, 9)
 
 
-def _cancel(data):
-    return "rGeVeCan", [("Id", data["cdc"]), ("mOtEve", _reason(data))]
+def _cancel(env, data):
+    return "rGeVeCan", [("Id", data["cdc"]), ("mOtEve", _reason(env, data))]
 
 
-def _inutilization(data):
+def _inutilization(env, data):
     return "rGeVeInu", [
         ("dNumTim", data.get("timbrado")),
         ("dEst", data.get("establecimiento") or "001"),
@@ -46,41 +45,41 @@ def _inutilization(data):
         ("dNumIn", data.get("numeroDesde")),
         ("dNumFin", data.get("numeroHasta")),
         ("iTiDE", int(data.get("tipoDocumento") or 1)),
-        ("mOtEve", _reason(data)),
+        ("mOtEve", _reason(env, data)),
     ]
 
 
-def _receiver(data, doc_types):
+def _receiver(env, data, doc_types):
     """Identificación del receptor en los eventos de notificación y
     desconocimiento: RUC si es contribuyente, documento si no lo es."""
     values = [
         ("iTipRec", int(data.get("tipoReceptor") or 1)),
-        ("dNomRec", _name(data.get("nombre"))),
+        ("dNomRec", _name(env, data.get("nombre"))),
     ]
     if values[0][1] == 1:
         if not data.get("ruc") or data.get("dv") in (None, ""):
-            raise UserError(_("El receptor contribuyente necesita RUC y DV."))
+            raise UserError(env._("El receptor contribuyente necesita RUC y DV."))
         return values + [("dRucRec", data["ruc"]), ("dDVRec", data["dv"])]
     doc_type = int(data.get("documentoTipo") or 0)
     number = _doc_id(data.get("documentoNumero"))
     if doc_type not in doc_types or not number:
         raise UserError(
-            _("El receptor no contribuyente necesita tipo y número de documento.")
+            env._("El receptor no contribuyente necesita tipo y número de documento.")
         )
     return values + [("dTipIDRec", doc_type), ("dNumID", number)]
 
 
-def _receipt_notification(data):
+def _receipt_notification(env, data):
     return "rGeVeNotRec", [
         ("Id", data["cdc"]),
         ("dFecEmi", data.get("fechaEmision")),
         ("dFecRecep", data.get("fechaRecepcion")),
-        *_receiver(data, (1, 2, 3, 4)),
+        *_receiver(env, data, (1, 2, 3, 4)),
         ("dTotalGs", _dec(data.get("totalPYG"))),
     ]
 
 
-def _receipt_conformity(data):
+def _receipt_conformity(env, data):
     conformity = int(data.get("tipoConformidad") or 1)
     return "rGeVeConf", [
         ("Id", data["cdc"]),
@@ -90,33 +89,33 @@ def _receipt_conformity(data):
     ]
 
 
-def _receipt_disconformity(data):
-    return "rGeVeDisconf", [("Id", data["cdc"]), ("mOtEve", _reason(data))]
+def _receipt_disconformity(env, data):
+    return "rGeVeDisconf", [("Id", data["cdc"]), ("mOtEve", _reason(env, data))]
 
 
-def _receipt_unknown(data):
+def _receipt_unknown(env, data):
     return "rGeVeDescon", [
         ("Id", data["cdc"]),
         ("dFecEmi", data.get("fechaEmision")),
         ("dFecRecep", data.get("fechaRecepcion")),
-        *_receiver(data, (1, 2, 3, 4)),
-        ("mOtEve", _reason(data)),
+        *_receiver(env, data, (1, 2, 3, 4)),
+        ("mOtEve", _reason(env, data)),
     ]
 
 
-def _nomination(data):
+def _nomination(env, data):
     nature = int(data.get("naturalezaReceptor") or 1)
     operation = int(data.get("tipoOperacion") or 1)
     if nature == 1 and operation != 1:
         raise UserError(
-            _(
+            env._(
                 "Un receptor del exterior se nomina como no contribuyente: "
                 "corrija el tipo de contribuyente del contacto."
             )
         )
     values = [
         ("Id", data["cdc"]),
-        ("mOtEve", _reason(data)),
+        ("mOtEve", _reason(env, data)),
         ("iNatRec", nature),
         ("iTiOpe", operation),
         ("cPaisRec", data.get("pais") or "PRY"),
@@ -124,7 +123,7 @@ def _nomination(data):
     ]
     if nature == 1:
         if not data.get("ruc") or data.get("dvReceptor") in (None, ""):
-            raise UserError(_("El receptor contribuyente necesita RUC y DV."))
+            raise UserError(env._("El receptor contribuyente necesita RUC y DV."))
         values += [
             ("iTiContRec", int(data.get("tipoContribuyente") or 1)),
             ("dRucRec", data["ruc"]),
@@ -135,7 +134,7 @@ def _nomination(data):
         number = _doc_id(data.get("documentoNumero"))
         if doc_type not in _NOMINATION_DOC_TYPES or not number:
             raise UserError(
-                _(
+                env._(
                     "El receptor no contribuyente necesita tipo y número de "
                     "documento (no puede ser innominado)."
                 )
@@ -151,11 +150,11 @@ def _nomination(data):
             ),
             ("dNumIDRec", number),
         ]
-    values.append(("dNomRec", _name(data.get("razonSocial"))))
+    values.append(("dNomRec", _name(env, data.get("razonSocial"))))
     trade_name = (data.get("nombreFantasia") or "").strip()
     if len(trade_name) >= 4:
         values.append(("dNomFanRec", trade_name[:255]))
-    values += _nomination_address(data, foreign=operation == 4)
+    values += _nomination_address(env, data, foreign=operation == 4)
     values.append(("dTelRec", _phone(data.get("telefono"))))
     email = (data.get("email") or "").strip()
     if _EMAIL.fullmatch(email):
@@ -166,12 +165,14 @@ def _nomination(data):
     return "rGEveNom", values
 
 
-def _nomination_address(data, foreign):
+def _nomination_address(env, data, foreign):
     street = (data.get("direccion") or "").strip()
     if street in ("", "N/A"):
         if foreign:
             raise UserError(
-                _("La dirección es obligatoria para nominar a un receptor exterior.")
+                env._(
+                    "La dirección es obligatoria para nominar a un receptor exterior."
+                )
             )
         return []
     values = [
@@ -192,18 +193,20 @@ def _nomination_address(data, foreign):
     return values
 
 
-def _reason(data):
+def _reason(env, data):
     reason = (data.get("motivo") or "").strip()
     if not 5 <= len(reason) <= 500:
-        raise UserError(_("El motivo debe tener entre 5 y 500 caracteres."))
+        raise UserError(env._("El motivo debe tener entre 5 y 500 caracteres."))
     return reason
 
 
-def _name(value):
+def _name(env, value):
     name = (value or "").strip()
     if len(name) < 4:
         raise UserError(
-            _("El nombre o razón social del receptor debe tener 4 caracteres o más.")
+            env._(
+                "El nombre o razón social del receptor debe tener 4 caracteres o más."
+            )
         )
     return name[:255]
 
@@ -220,10 +223,10 @@ _BUILDERS = {
 EVENT_TYPES = frozenset(_BUILDERS)
 
 
-def build_event(event_type, data, event_id, signed_at=None):
+def build_event(env, event_type, data, event_id, signed_at=None):
     """``rGesEve`` sin firmar (elemento lxml, en el namespace de SIFEN)."""
     signed_at = signed_at or datetime.now(PY_TZ)
-    group, values = _BUILDERS[event_type](data)
+    group, values = _BUILDERS[event_type](env, data)
     root = etree.Element(f"{{{NS}}}rGesEve", nsmap={None: NS})
     event = etree.SubElement(root, f"{{{NS}}}rEve", Id=str(event_id))
     _add(event, "dFecFirma", signed_at.strftime("%Y-%m-%dT%H:%M:%S"))

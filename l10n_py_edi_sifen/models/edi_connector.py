@@ -684,7 +684,7 @@ class EDIConnector(models.Model):
         cdc = payload.get("cdc")
         # rEve/@Id: identificador propio, hasta 10 dígitos
         event_id = sifen_ws.message_id() % 9999999999 + 1
-        event = event_builder.build_event(event_type, payload, event_id)
+        event = event_builder.build_event(self.env, event_type, payload, event_id)
         with self._sifen_certificate() as transmissao:
             signed = self._sifen_sign(event, transmissao)
             try:

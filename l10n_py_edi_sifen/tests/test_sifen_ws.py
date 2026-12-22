@@ -622,7 +622,7 @@ class TestSifenWs(L10nPyEdiCommon):
 
     def test_event_signature_is_in_paraguay_time(self):
         event = event_builder.build_event(
-            "cancel", {"cdc": _CDC, "motivo": "Motivo válido"}, 1
+            self.env, "cancel", {"cdc": _CDC, "motivo": "Motivo válido"}, 1
         )
         signed_at = fields.Datetime.to_datetime(
             event.findtext(".//s:dFecFirma", None, _NS).replace("T", " ")
