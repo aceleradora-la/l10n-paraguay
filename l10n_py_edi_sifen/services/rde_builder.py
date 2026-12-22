@@ -372,9 +372,10 @@ class RDeBuilder:
             dEmailE=self.company.get("email", ""),
             gActEco=[
                 TgActEco(
-                    cActEco=self.company.get("actividadEconomicaCodigo", ""),
-                    dDesActEco=self.company.get("actividadEconomica", ""),
+                    cActEco=activity["codigo"],
+                    dDesActEco=activity["descripcion"],
                 )
+                for activity in self.company.get("actividadesEconomicas", [])
             ],
         )
 

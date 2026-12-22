@@ -1,6 +1,6 @@
 {
     "name": "Paraguay - SIFEN Direct EDI Connector",
-    "version": "19.0.1.2.0",
+    "version": "19.0.1.3.0",
     "category": "Accounting/Localizations/EDI",
     "summary": "Direct SIFEN transmission via pysifen library",
     "author": "KMEE, Odoo Community Association (OCA)",

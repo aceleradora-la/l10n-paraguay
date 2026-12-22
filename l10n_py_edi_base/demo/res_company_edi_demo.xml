@@ -4,6 +4,17 @@
     <record id="base.main_company" model="res.company">
         <field name="l10n_py_ruc">80009401</field>
         <field name="l10n_py_trade_name">Empresa Demo PY</field>
-        <field name="l10n_py_economic_activity">Comercio al por mayor</field>
+    </record>
+    <record id="economic_activity_demo_1" model="l10n_py.economic.activity">
+        <field name="company_id" ref="base.main_company" />
+        <field name="sequence">1</field>
+        <field name="code">46510</field>
+        <field name="name">Comercio al por mayor</field>
+    </record>
+    <record id="economic_activity_demo_2" model="l10n_py.economic.activity">
+        <field name="company_id" ref="base.main_company" />
+        <field name="sequence">2</field>
+        <field name="code">62020</field>
+        <field name="name">Consultoría informática</field>
     </record>
 </odoo>

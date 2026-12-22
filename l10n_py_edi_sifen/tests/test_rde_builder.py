@@ -67,7 +67,10 @@ class TestRDeBuilder(TransactionCase):
             "dv": "6",
             "razonSocial": "Empresa Test SA",
             "nombreFantasia": "Empresa Test",
-            "actividadEconomica": "Venta al por menor",
+            "actividadesEconomicas": [
+                {"codigo": "47190", "descripcion": "Venta al por menor"},
+                {"codigo": "49230", "descripcion": "Transporte de carga"},
+            ],
             "direccion": "Av. Principal 456",
             "numeroCasa": "456",
             "departamento": 11,
@@ -117,6 +120,10 @@ class TestRDeBuilder(TransactionCase):
         self.assertEqual(emis.dRucEm, "80012345")
         self.assertEqual(emis.dDVEmi, "6")
         self.assertEqual(emis.dNomEmi, "Empresa Test SA")
+        self.assertEqual(
+            [(act.cActEco, act.dDesActEco) for act in emis.gActEco],
+            [("47190", "Venta al por menor"), ("49230", "Transporte de carga")],
+        )
 
     def test_build_receptor(self):
         """gDatRec toma los datos del cliente."""

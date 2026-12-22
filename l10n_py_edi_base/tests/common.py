@@ -29,8 +29,9 @@ class L10nPyEdiCommon(TransactionCase):
                 "currency_id": cls.currency_pyg.id,
                 "l10n_py_ruc": "80009401",
                 "l10n_py_trade_name": "EDI Test",
-                "l10n_py_economic_activity_code": "46510",
-                "l10n_py_economic_activity": "Comercio al por mayor",
+                "l10n_py_economic_activity_ids": [
+                    (0, 0, {"code": "46510", "name": "Comercio al por mayor"})
+                ],
                 "street": "Avda. Mariscal López 3456",
                 "city": "Asunción",
             }

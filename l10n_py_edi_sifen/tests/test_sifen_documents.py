@@ -173,6 +173,19 @@ class TestSifenDocuments(L10nPyEdiCommon):
         self.assertEqual(self._text(root, "dTotGralOpe"), ["110000"])
         self.assertEqual(self._text(root, "dTotalGs"), [])
 
+    def test_actividades_economicas(self):
+        """Se informan todas, con la principal primero"""
+        self.company.l10n_py_economic_activity_ids = [
+            (0, 0, {"sequence": 20, "code": "49230", "name": "Transporte de carga"}),
+            (0, 0, {"sequence": 1, "code": "10101", "name": "Elaboración"}),
+        ]
+        root = self._signed_xml(self._create_invoice())
+        self.assertEqual(self._text(root, "cActEco"), ["10101", "46510", "49230"])
+        self.assertEqual(
+            self._text(root, "dDesActEco"),
+            ["Elaboración", "Comercio al por mayor", "Transporte de carga"],
+        )
+
     def test_ciudades(self):
         """Código y descripción de la ciudad salen del catálogo SET"""
         self.partner_contribuyente.write(

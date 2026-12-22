@@ -593,8 +593,10 @@ class EDIConnector(models.Model):
             "tipoContribuyente": "2" if partner.is_company else "1",
             "razonSocial": company.name,
             "nombreFantasia": company.l10n_py_trade_name or company.name,
-            "actividadEconomicaCodigo": (company.l10n_py_economic_activity_code or ""),
-            "actividadEconomica": company.l10n_py_economic_activity or "",
+            "actividadesEconomicas": [
+                {"codigo": activity.code, "descripcion": activity.name}
+                for activity in company.l10n_py_economic_activity_ids
+            ],
             "direccion": partner.street or "",
             "numeroCasa": (
                 partner.street_number if hasattr(partner, "street_number") else "0"

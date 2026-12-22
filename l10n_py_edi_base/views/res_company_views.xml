@@ -13,7 +13,6 @@
                             <field name="l10n_py_dv" readonly="1" />
                             <field name="l10n_py_ruc_full" readonly="1" />
                             <field name="l10n_py_trade_name" />
-                            <field name="l10n_py_economic_activity" />
                         </group>
                         <group string="Ubicación">
                             <field name="l10n_py_department_code" />
@@ -22,6 +21,14 @@
                             <field name="l10n_py_edi_auto_contingency" />
                         </group>
                     </group>
+                    <separator string="Actividades Económicas" />
+                    <field name="l10n_py_economic_activity_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle" />
+                            <field name="code" />
+                            <field name="name" />
+                        </list>
+                    </field>
                 </page>
             </xpath>
         </field>
