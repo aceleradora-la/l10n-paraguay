@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="l10n_py_vat_book_wizard_form" model="ir.ui.view">
+        <field name="name">l10n_py.vat.book.wizard.form</field>
+        <field name="model">l10n_py.vat.book.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <group string="Período">
+                        <field name="company_id" groups="base.group_multi_company" />
+                        <field name="month" />
+                        <field name="year" />
+                    </group>
+                    <group string="Archivo RG 90">
+                        <field name="file_format" />
+                        <field name="identifier" />
+                    </group>
+                </group>
+                <group invisible="not summary" string="Resultado">
+                    <field name="file_name" invisible="1" />
+                    <field
+                        name="file_data"
+                        filename="file_name"
+                        invisible="not file_data"
+                    />
+                    <field name="summary" nolabel="1" colspan="2" />
+                    <field name="issues" invisible="not issues" class="text-danger" />
+                </group>
+                <footer>
+                    <button
+                        name="action_export_books"
+                        type="object"
+                        string="Libros de IVA (Excel)"
+                        class="btn-primary"
+                    />
+                    <button
+                        name="action_export_rg90"
+                        type="object"
+                        string="Archivo RG 90"
+                        class="btn-primary"
+                    />
+                    <button
+                        name="action_view_moves"
+                        type="object"
+                        string="Ver Comprobantes"
+                    />
+                    <button string="Cerrar" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_l10n_py_vat_book_wizard" model="ir.actions.act_window">
+        <field name="name">Libros de IVA y RG 90</field>
+        <field name="res_model">l10n_py.vat.book.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem
+        id="menu_l10n_py_reports"
+        name="Paraguay"
+        parent="account.menu_finance_reports"
+        sequence="50"
+    />
+    <menuitem
+        id="menu_l10n_py_vat_book_wizard"
+        action="action_l10n_py_vat_book_wizard"
+        parent="menu_l10n_py_reports"
+        sequence="10"
+    />
+</odoo>
