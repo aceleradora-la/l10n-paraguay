@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_account_payment_register_form" model="ir.ui.view">
+        <field name="name">account.payment.register.form.l10n_py_withholding</field>
+        <field name="model">account.payment.register</field>
+        <field
+            name="inherit_id"
+            ref="l10n_account_withholding_tax.view_account_payment_register_form"
+        />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='withholding_line_ids']/list" position="inside">
+                <field name="source_tax_id" column_invisible="1" />
+                <field name="l10n_py_move_id" optional="hide" />
+            </xpath>
+            <notebook name="payment_register_notebook" position="before">
+                <field name="l10n_py_withhold_per_payment" invisible="1" />
+                <div
+                    class="alert alert-info"
+                    role="alert"
+                    colspan="2"
+                    invisible="not l10n_py_withhold_per_payment"
+                >
+                    Las retenciones que correspondan se calculan en cada pago al
+                    crearlos. Para verlas antes, pague a un proveedor por vez.
+                </div>
+            </notebook>
+        </field>
+    </record>
+</odoo>

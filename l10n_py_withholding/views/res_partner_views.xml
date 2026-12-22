@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_partner_property_form" model="ir.ui.view">
+        <field name="name">res.partner.form.l10n_py_withholding</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="account.view_partner_property_form" />
+        <field name="arch" type="xml">
+            <page name="accounting" position="inside">
+                <group
+                    string="Retenciones de Paraguay"
+                    name="l10n_py_withholding"
+                    invisible="'PY' not in fiscal_country_codes"
+                >
+                    <group>
+                        <field name="l10n_py_iva_withholding_exemption" />
+                        <field
+                            name="l10n_py_withholding_exemption_date"
+                            invisible="l10n_py_iva_withholding_exemption != 'certificate'"
+                        />
+                        <field name="l10n_py_iva_withholding_regime" />
+                    </group>
+                    <group>
+                        <field
+                            name="l10n_py_renta_withholding_tax_id"
+                            options="{'no_create': True}"
+                        />
+                    </group>
+                </group>
+            </page>
+        </field>
+    </record>
+</odoo>

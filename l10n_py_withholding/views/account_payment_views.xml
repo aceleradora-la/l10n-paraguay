@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_account_payment_form" model="ir.ui.view">
+        <field name="name">account.payment.form.l10n_py_withholding</field>
+        <field name="model">account.payment</field>
+        <field
+            name="inherit_id"
+            ref="l10n_account_withholding_tax.view_account_payment_form"
+        />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='withholding_line_ids']/list" position="inside">
+                <field
+                    name="l10n_py_move_id"
+                    column_invisible="parent.country_code != 'PY' or parent.payment_type != 'outbound'"
+                />
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_payment_form_certificates" model="ir.ui.view">
+        <field name="name">account.payment.form.l10n_py_certificates</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form" />
+        <field name="arch" type="xml">
+            <div name="button_box" position="inside">
+                <button
+                    name="action_l10n_py_open_certificates"
+                    type="object"
+                    class="oe_stat_button"
+                    icon="fa-file-text-o"
+                    invisible="not l10n_py_certificate_count"
+                >
+                    <field
+                        name="l10n_py_certificate_count"
+                        widget="statinfo"
+                        string="Retenciones"
+                    />
+                </button>
+            </div>
+        </field>
+    </record>
+</odoo>

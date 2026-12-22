@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_l10n_py_daily_wage_list" model="ir.ui.view">
+        <field name="name">l10n_py.daily.wage.list</field>
+        <field name="model">l10n_py.daily.wage</field>
+        <field name="arch" type="xml">
+            <list editable="top">
+                <field name="date_from" />
+                <field name="amount" />
+                <field name="reference" />
+            </list>
+        </field>
+    </record>
+
+    <record id="action_l10n_py_daily_wage" model="ir.actions.act_window">
+        <field name="name">Jornales mínimos</field>
+        <field name="res_model">l10n_py.daily.wage</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p>
+                No se retiene IVA cuando las compras gravadas del mes al proveedor no
+                llegan a diez jornales mínimos. Cargue aquí cada reajuste.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_l10n_py_daily_wage"
+        name="Jornales mínimos"
+        parent="l10n_py_account.menu_l10n_py_config"
+        action="action_l10n_py_daily_wage"
+        sequence="20"
+    />
+</odoo>

@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_l10n_py_withholding_certificate_list" model="ir.ui.view">
+        <field name="name">l10n_py.withholding.certificate.list</field>
+        <field name="model">l10n_py.withholding.certificate</field>
+        <field name="arch" type="xml">
+            <list create="0">
+                <header>
+                    <button
+                        name="action_export_tesaka"
+                        type="object"
+                        string="Exportar para Tesakã"
+                    />
+                    <button
+                        name="%(action_l10n_py_tesaka_import)d"
+                        type="action"
+                        string="Leer números de Tesakã"
+                        display="always"
+                    />
+                </header>
+                <field name="date" />
+                <field name="number" />
+                <field name="partner_id" />
+                <field name="move_id" />
+                <field name="payment_id" optional="hide" />
+                <field name="currency_id" column_invisible="1" />
+                <field name="amount_iva" />
+                <field name="amount_renta" />
+                <field name="amount_total" />
+                <field
+                    name="state"
+                    widget="badge"
+                    decoration-warning="state == 'draft'"
+                    decoration-info="state == 'exported'"
+                    decoration-success="state == 'issued'"
+                />
+                <field
+                    name="company_id"
+                    groups="base.group_multi_company"
+                    optional="hide"
+                />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_l10n_py_withholding_certificate_form" model="ir.ui.view">
+        <field name="name">l10n_py.withholding.certificate.form</field>
+        <field name="model">l10n_py.withholding.certificate</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button
+                        name="action_export_tesaka"
+                        type="object"
+                        string="Exportar para Tesakã"
+                        class="btn-primary"
+                        invisible="state not in ('draft', 'exported')"
+                    />
+                    <button
+                        name="action_mark_issued"
+                        type="object"
+                        string="Marcar como emitido"
+                        invisible="state not in ('draft', 'exported')"
+                    />
+                    <button
+                        name="action_mark_cancelled"
+                        type="object"
+                        string="Anulado en Tesakã"
+                        confirm="Úselo solo si el comprobante ya fue anulado en Tesakã o Marangatú."
+                        invisible="state != 'issued'"
+                    />
+                    <field
+                        name="state"
+                        widget="statusbar"
+                        statusbar_visible="draft,exported,issued"
+                    />
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field
+                                name="number"
+                                placeholder="001-001-0000001"
+                                readonly="state in ('issued', 'cancelled')"
+                            />
+                            <field
+                                name="control_number"
+                                readonly="state in ('issued', 'cancelled')"
+                            />
+                            <field name="date" readonly="1" />
+                            <field
+                                name="company_id"
+                                readonly="1"
+                                groups="base.group_multi_company"
+                            />
+                        </group>
+                        <group>
+                            <field name="partner_id" readonly="1" />
+                            <field name="move_id" readonly="1" />
+                            <field name="payment_id" readonly="1" />
+                            <field name="currency_id" invisible="1" />
+                        </group>
+                    </group>
+                    <field name="line_ids" readonly="1">
+                        <list>
+                            <field name="currency_id" column_invisible="1" />
+                            <field name="tax_id" />
+                            <field name="base_amount" />
+                            <field name="amount" />
+                        </list>
+                    </field>
+                    <group class="oe_subtotal_footer">
+                        <field name="amount_iva" />
+                        <field name="amount_renta" />
+                        <field
+                            name="amount_total"
+                            class="oe_subtotal_footer_separator"
+                        />
+                    </group>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="view_l10n_py_withholding_certificate_search" model="ir.ui.view">
+        <field name="name">l10n_py.withholding.certificate.search</field>
+        <field name="model">l10n_py.withholding.certificate</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="number" />
+                <field name="partner_id" />
+                <field name="move_id" />
+                <filter
+                    name="to_issue"
+                    string="Sin emitir"
+                    domain="[('state', 'in', ('draft', 'exported'))]"
+                />
+                <separator />
+                <filter name="date" string="Fecha" date="date" />
+                <group>
+                    <filter
+                        name="group_partner"
+                        string="Proveedor"
+                        context="{'group_by': 'partner_id'}"
+                    />
+                    <filter
+                        name="group_state"
+                        string="Estado"
+                        context="{'group_by': 'state'}"
+                    />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_py_withholding_certificate" model="ir.actions.act_window">
+        <field name="name">Comprobantes de retención</field>
+        <field name="res_model">l10n_py.withholding.certificate</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p>
+                Los comprobantes se crean al confirmar un pago con retenciones. Expórtelos
+                para emitirlos con Tesakã.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_l10n_py_withholding_certificate"
+        name="Comprobantes de retención (PY)"
+        parent="account.menu_finance_payables"
+        action="action_l10n_py_withholding_certificate"
+        groups="account.group_account_invoice,account.group_account_readonly"
+        sequence="110"
+    />
+</odoo>
