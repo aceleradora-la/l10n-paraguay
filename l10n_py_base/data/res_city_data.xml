@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <odoo>
-    <!-- Códigos y nombres de "CODIGO DE REFERENCIA GEOGRAFICA.xlsx" (Tabla 2.1
-         del Manual Técnico SIFEN v150). Se tomaron de una copia pública del
-         archivo y de facturacionelectronicapy-xmlgen, que coinciden entre sí;
-         falta contrastarlos con el original de la DNIT. Las ciudades sin
-         código no se pudieron identificar sin ambigüedad. -->
+    <!-- Códigos y nombres contrastados con "CODIGO DE REFERENCIA
+         GEOGRAFICA.xlsx" de la DNIT (Tabla 2.1 del Manual Técnico SIFEN v150),
+         versión del 9/2/2023. Las ciudades sin código no figuran con su nombre
+         o figuran con más de un código. -->
     <record id="city_py_asuncion" model="res.city">
         <field name="name">ASUNCIÓN</field>
         <field name="state_id" ref="state_py_asuncion" />
@@ -124,6 +123,8 @@
         <field name="name">PASO BARRETO</field>
         <field name="state_id" ref="state_py_concepcion" />
         <field name="country_id" ref="base.py" />
+        <field name="l10n_py_code">109</field>
+        <field name="l10n_py_set_name">PASO BARRETO</field>
     </record>
     <record id="city_py_01_12" model="res.city">
         <field name="name">ARROYITO</field>
