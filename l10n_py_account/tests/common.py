@@ -19,3 +19,20 @@ def ensure_tax_group(env, company=None):
     return group or group_model.create(
         {"name": "IVA (tests)", "company_id": company.id}
     )
+
+
+def get_supplier_timbrado(env, partner, name, **vals):
+    """Timbrado ``name`` del proveedor; se crea la primera vez, sin vencer."""
+    timbrado_model = env["l10n_py.supplier.timbrado"]
+    partner = partner.commercial_partner_id
+    return timbrado_model.search(
+        [("name", "=", name), ("partner_id", "=", partner.id)]
+    ) or timbrado_model.create(
+        {
+            "name": name,
+            "partner_id": partner.id,
+            "medium": "printed",
+            "date_to": "2099-12-31",
+            **vals,
+        }
+    )

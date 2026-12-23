@@ -1,6 +1,6 @@
 {
     "name": "Paraguay - Accounting Extensions",
-    "version": "19.0.2.4.0",
+    "version": "19.0.2.5.0",
     "category": "Accounting/Localizations",
     "summary": "Accounting extensions for Paraguay localization",
     "author": "KMEE, Odoo Community Association (OCA)",
@@ -16,6 +16,7 @@
     "data": [
         # Security
         "security/ir.model.access.csv",
+        "security/l10n_py_supplier_timbrado_security.xml",
         # Data
         "data/l10n_latam_document_type_data.xml",
         "data/account_authorization_sequence.xml",
@@ -24,6 +25,8 @@
         "views/account_journal_views.xml",
         "views/account_move_views.xml",
         "views/account_tax_views.xml",
+        "views/l10n_py_supplier_timbrado_views.xml",
+        "views/res_partner_views.xml",
     ],
     "demo": [
         "demo/res_company_demo.xml",

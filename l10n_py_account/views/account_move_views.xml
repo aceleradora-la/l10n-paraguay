@@ -17,8 +17,16 @@
                     invisible="move_type not in ['out_invoice', 'out_refund'] or not l10n_py_authorization_id"
                     readonly="1"
                 />
+                <field name="l10n_py_timbrado_partner_id" invisible="1" />
                 <field
-                    name="l10n_py_supplier_timbrado"
+                    name="l10n_py_supplier_timbrado_id"
+                    domain="[
+                        ('partner_id', '=', l10n_py_timbrado_partner_id),
+                        '|', ('date_to', '=', False),
+                        ('date_to', '&gt;=', invoice_date or context_today().strftime('%Y-%m-%d')),
+                    ]"
+                    context="{'default_partner_id': l10n_py_timbrado_partner_id}"
+                    options="{'no_quick_create': True}"
                     invisible="country_code != 'PY' or move_type not in ['in_invoice', 'in_refund']"
                 />
             </xpath>

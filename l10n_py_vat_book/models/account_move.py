@@ -5,7 +5,8 @@ from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.tools import float_round
 
-from .account_authorization import DOCUMENT_MEDIUM
+from odoo.addons.l10n_py_account.models.l10n_py_supplier_timbrado import DOCUMENT_MEDIUM
+
 from .res_partner import SIFEN_TO_RG90
 
 # Códigos de la tabla 4 de la especificación técnica de la RG 90
@@ -32,7 +33,8 @@ class AccountMove(models.Model):
         store=True,
         readonly=False,
         help="Los comprobantes electrónicos y virtuales no se incluyen en el "
-        "archivo de la RG 90. Se propone el del último comprobante del proveedor.",
+        "archivo de la RG 90. Es el del timbrado; sin timbrado, se propone el del "
+        "último comprobante del proveedor.",
     )
     l10n_py_not_imputed = fields.Boolean(
         string="No Imputa (parcial)",
@@ -54,9 +56,13 @@ class AccountMove(models.Model):
         related="l10n_latam_document_type_id.l10n_py_rg90_code"
     )
 
-    @api.depends("partner_id", "move_type")
+    @api.depends("partner_id", "move_type", "l10n_py_supplier_timbrado_id.medium")
     def _compute_l10n_py_supplier_medium(self):
         for move in self:
+            timbrado = move.l10n_py_supplier_timbrado_id
+            if timbrado and move.is_purchase_document():
+                move.l10n_py_supplier_medium = timbrado.medium
+                continue
             partner = move.partner_id.commercial_partner_id
             if (
                 move.l10n_py_supplier_medium

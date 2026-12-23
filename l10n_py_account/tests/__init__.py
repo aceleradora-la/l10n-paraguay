@@ -4,3 +4,4 @@ from . import test_account_tax
 from . import test_account_journal
 from . import test_res_company
 from . import test_demo_data
+from . import test_supplier_timbrado

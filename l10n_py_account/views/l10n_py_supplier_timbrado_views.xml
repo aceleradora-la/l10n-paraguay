@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="l10n_py_supplier_timbrado_view_form" model="ir.ui.view">
+        <field name="name">l10n_py.supplier.timbrado.form</field>
+        <field name="model">l10n_py.supplier.timbrado</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <widget
+                        name="web_ribbon"
+                        title="Archivado"
+                        bg_color="text-bg-danger"
+                        invisible="active"
+                    />
+                    <group>
+                        <group>
+                            <field name="active" invisible="1" />
+                            <field name="name" placeholder="ej: 12345678" />
+                            <field name="partner_id" />
+                            <field name="medium" />
+                        </group>
+                        <group>
+                            <field name="date_from" />
+                            <field name="date_to" required="medium == 'printed'" />
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="l10n_py_supplier_timbrado_view_list" model="ir.ui.view">
+        <field name="name">l10n_py.supplier.timbrado.list</field>
+        <field name="model">l10n_py.supplier.timbrado</field>
+        <field name="arch" type="xml">
+            <list
+                decoration-danger="date_to and date_to &lt; context_today().strftime('%Y-%m-%d')"
+            >
+                <field name="partner_id" />
+                <field name="name" />
+                <field name="medium" />
+                <field name="date_from" optional="show" />
+                <field name="date_to" />
+            </list>
+        </field>
+    </record>
+
+    <record id="l10n_py_supplier_timbrado_view_search" model="ir.ui.view">
+        <field name="name">l10n_py.supplier.timbrado.search</field>
+        <field name="model">l10n_py.supplier.timbrado</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <field name="partner_id" operator="child_of" />
+                <filter
+                    string="Vigentes"
+                    name="valid"
+                    domain="['|', ('date_to', '=', False), ('date_to', '&gt;=', 'today')]"
+                />
+                <filter
+                    string="Vencidos"
+                    name="expired"
+                    domain="[('date_to', '&lt;', 'today')]"
+                />
+                <separator />
+                <filter
+                    string="Archivados"
+                    name="inactive"
+                    domain="[('active', '=', False)]"
+                />
+                <filter
+                    string="Proveedor"
+                    name="group_partner"
+                    context="{'group_by': 'partner_id'}"
+                />
+            </search>
+        </field>
+    </record>
+
+    <record id="l10n_py_supplier_timbrado_action" model="ir.actions.act_window">
+        <field name="name">Timbrados de Proveedores</field>
+        <field name="res_model">l10n_py.supplier.timbrado</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem
+        id="l10n_py_supplier_timbrado_menu"
+        parent="menu_l10n_py_config"
+        action="l10n_py_supplier_timbrado_action"
+        sequence="20"
+    />
+</odoo>

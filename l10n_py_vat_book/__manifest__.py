@@ -1,6 +1,6 @@
 {
     "name": "Paraguay - Libros de IVA y RG 90",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.1.0",
     "category": "Accounting/Localizations/Reporting",
     "summary": "Libros de ventas y compras, y archivo de importación de la RG 90/2021",
     "author": "Aceleradora, Odoo Community Association (OCA)",

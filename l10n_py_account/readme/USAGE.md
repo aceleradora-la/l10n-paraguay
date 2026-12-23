@@ -130,3 +130,17 @@ Action:
 3. Plan transition date
 4. Update journal when ready
 
+## Timbrados de proveedores
+
+En la factura de proveedor, elegir el timbrado en **Timbrado del Proveedor**. La primera
+vez, escribir el número y elegir *Crear y editar* para cargar el medio de emisión y el
+vencimiento: queda guardado en el proveedor y se ofrece en las facturas siguientes.
+
+- Solo se ofrecen los timbrados del proveedor vigentes a la fecha de la factura.
+- No se puede guardar una factura con fecha posterior al vencimiento del timbrado. Se
+  compara con la fecha de emisión, no con la de carga.
+- El vencimiento es obligatorio en los timbrados impresos.
+- En la autofactura el timbrado es el de la propia compañía.
+
+Se consultan en **Contabilidad > Configuración > Paraguay > Timbrados de Proveedores** y
+en la pestaña *Facturación* del proveedor.
