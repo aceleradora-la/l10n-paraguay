@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_l10n_py_edi_event_form" model="ir.ui.view">
+        <field name="name">l10n_py.edi.event.form.l10n_py_stock_edi</field>
+        <field name="model">l10n_py.edi.event</field>
+        <field name="inherit_id" ref="l10n_py_edi_base.view_l10n_py_edi_event_form" />
+        <field name="arch" type="xml">
+            <field name="move_id" position="after">
+                <field name="remission_id" invisible="not remission_id" readonly="1" />
+            </field>
+        </field>
+    </record>
+</odoo>

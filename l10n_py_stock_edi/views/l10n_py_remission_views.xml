@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="l10n_py_remission_form" model="ir.ui.view">
+        <field name="name">l10n_py.remission.form.l10n_py_stock_edi</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="inherit_id" ref="l10n_py_stock.l10n_py_remission_form" />
+        <field name="arch" type="xml">
+            <button name="action_print" position="before">
+                <button
+                    name="action_edi_send"
+                    type="object"
+                    string="Enviar a SIFEN"
+                    class="btn-primary"
+                    invisible="state != 'issued' or l10n_py_edi_status not in ('to_send', 'error')"
+                />
+                <button
+                    name="action_edi_check_status"
+                    type="object"
+                    string="Consultar estado"
+                    invisible="l10n_py_edi_status not in ('sent', 'processing', 'to_cancel')"
+                />
+                <button
+                    name="action_edi_correct"
+                    type="object"
+                    string="Corregir"
+                    class="btn-primary"
+                    invisible="state != 'issued' or l10n_py_edi_status != 'rejected'"
+                />
+                <button
+                    name="action_edi_send_mail"
+                    type="object"
+                    string="Enviar por correo"
+                    invisible="state != 'issued' or l10n_py_edi_status not in ('accepted', 'accepted_obs')"
+                />
+            </button>
+            <button name="action_print" position="attributes">
+                <attribute
+                    name="invisible"
+                >state == 'draft' or (mode == 'electronic' and (not l10n_py_cdc or l10n_py_edi_status == 'rejected'))</attribute>
+            </button>
+            <button name="action_cancel" position="attributes">
+                <attribute
+                    name="invisible"
+                >state != 'issued' or (mode == 'electronic' and l10n_py_edi_status not in ('accepted', 'accepted_obs', 'rejected'))</attribute>
+            </button>
+            <field name="authorization_id" position="attributes">
+                <attribute name="readonly">state != 'draft' or number_first</attribute>
+            </field>
+            <field name="authorization_id" position="before">
+                <field name="number_first" invisible="1" />
+            </field>
+            <xpath expr="//sheet" position="before">
+                <div
+                    class="alert alert-danger mb-0"
+                    role="alert"
+                    invisible="not l10n_py_edi_message or l10n_py_edi_status not in ('rejected', 'error')"
+                >
+                    <field name="l10n_py_edi_message" readonly="1" />
+                </div>
+            </xpath>
+            <xpath expr="//group[@name='cargo']/.." position="after">
+                <group string="SIFEN" name="sifen" invisible="not l10n_py_edi_status">
+                    <group>
+                        <field
+                            name="l10n_py_edi_status"
+                            widget="badge"
+                            decoration-success="l10n_py_edi_status in ('accepted', 'accepted_obs')"
+                            decoration-danger="l10n_py_edi_status in ('rejected', 'error')"
+                            decoration-info="l10n_py_edi_status in ('to_send', 'sent', 'processing')"
+                        />
+                        <field name="l10n_py_cdc" widget="CopyClipboardChar" />
+                        <field
+                            name="l10n_py_edi_xml"
+                            filename="l10n_py_edi_xml_filename"
+                        />
+                        <field name="l10n_py_edi_xml_filename" invisible="1" />
+                    </group>
+                    <group>
+                        <field name="l10n_py_edi_protocol" />
+                        <field name="l10n_py_edi_approval_date" />
+                        <field
+                            name="l10n_py_edi_deadline"
+                            invisible="l10n_py_edi_approval_date"
+                        />
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="l10n_py_remission_list" model="ir.ui.view">
+        <field name="name">l10n_py.remission.list.l10n_py_stock_edi</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="inherit_id" ref="l10n_py_stock.l10n_py_remission_list" />
+        <field name="arch" type="xml">
+            <field name="state" position="after">
+                <field
+                    name="l10n_py_edi_status"
+                    widget="badge"
+                    optional="show"
+                    decoration-success="l10n_py_edi_status in ('accepted', 'accepted_obs')"
+                    decoration-danger="l10n_py_edi_status in ('rejected', 'error')"
+                    decoration-info="l10n_py_edi_status in ('to_send', 'sent', 'processing')"
+                />
+            </field>
+        </field>
+    </record>
+
+    <record id="l10n_py_remission_search" model="ir.ui.view">
+        <field name="name">l10n_py.remission.search.l10n_py_stock_edi</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="inherit_id" ref="l10n_py_stock.l10n_py_remission_search" />
+        <field name="arch" type="xml">
+            <filter name="cancelled" position="after">
+                <separator />
+                <filter
+                    name="edi_attention"
+                    string="Rechazadas o con error"
+                    domain="[('l10n_py_edi_status', 'in', ('rejected', 'error'))]"
+                />
+            </filter>
+        </field>
+    </record>
+</odoo>

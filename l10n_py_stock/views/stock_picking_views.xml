@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_picking_form" model="ir.ui.view">
+        <field name="name">stock.picking.form.l10n_py_stock</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="l10n_py_remission_mode" invisible="1" />
+                <button
+                    name="action_l10n_py_remission"
+                    type="object"
+                    string="Nota de remisión"
+                    invisible="not l10n_py_remission_mode or l10n_py_remission_id or state not in ('assigned', 'done')"
+                    groups="stock.group_stock_user"
+                />
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button
+                    name="action_l10n_py_remission"
+                    type="object"
+                    class="oe_stat_button"
+                    icon="fa-truck"
+                    invisible="not l10n_py_remission_id"
+                    groups="stock.group_stock_user"
+                >
+                    <div class="o_stat_info">
+                        <field name="l10n_py_remission_id" class="o_stat_value" />
+                        <span class="o_stat_text">Nota de remisión</span>
+                    </div>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>

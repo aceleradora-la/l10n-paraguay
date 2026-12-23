@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="action_report_remission_kude" model="ir.actions.report">
+        <field name="name">KuDE de nota de remisión</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_py_stock_edi.report_remission_kude</field>
+        <field name="report_file">l10n_py_stock_edi.report_remission_kude</field>
+        <field name="print_report_name">'KuDE_%s' % object.l10n_py_cdc</field>
+        <field name="paperformat_id" ref="l10n_py_stock.paperformat_remission" />
+    </record>
+
+    <!-- MT v150, gráfica 13: KuDE de una nota de remisión electrónica -->
+    <template id="report_remission_kude">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="auth" t-value="doc.authorization_id" />
+                <t t-set="company" t-value="doc.company_id" />
+                <div
+                    class="article o_py_nr"
+                    t-att-data-oe-model="doc._name"
+                    t-att-data-oe-id="doc.id"
+                    t-attf-style="#{'' if doc_last else 'page-break-after: always;'}"
+                >
+                    <t t-call="l10n_py_stock.remission_style" />
+                    <div style="text-align: center"><b
+                        >KuDE de Nota de Remisión electrónica</b></div>
+                    <table class="o_box">
+                        <tr>
+                            <td style="width: 58%">
+                                <img
+                                    t-if="company.logo"
+                                    t-att-src="image_data_uri(company.logo)"
+                                    style="max-height: 50px; max-width: 200px"
+                                    alt="Logo"
+                                />
+                                <div style="font-size: 14px"><b
+                                        t-out="company.name"
+                                    /></div>
+                                <div
+                                    t-out="doc._format_address(company.partner_id)"
+                                />
+                                <div t-if="company.phone">Tel.: <span
+                                        t-out="company.phone"
+                                    /></div>
+                                <div t-if="company.email" t-out="company.email" />
+                                <div
+                                    t-foreach="company.sudo().l10n_py_economic_activity_ids"
+                                    t-as="activity"
+                                    t-out="activity.name"
+                                />
+                            </td>
+                            <td
+                                style="border-left: 1px solid #000; text-align: center"
+                            >
+                                <div>RUC: <span
+                                        t-out="company.l10n_py_ruc_full"
+                                    /></div>
+                                <div><b>Timbrado Nº <span
+                                            t-out="auth.name"
+                                        /></b></div>
+                                <div>Fecha de inicio de vigencia: <span
+                                        t-field="auth.date_from"
+                                        t-options="{'format': 'dd/MM/yyyy'}"
+                                    /></div>
+                                <div
+                                    style="font-size: 14px"
+                                ><b>NOTA DE REMISIÓN ELECTRÓNICA</b></div>
+                                <div style="font-size: 15px"><b
+                                        t-out="doc.name"
+                                    /></div>
+                            </td>
+                        </tr>
+                    </table>
+                    <div
+                        t-if="doc.state == 'cancelled'"
+                        style="text-align: center; font-size: 22px; font-weight: bold"
+                    >CANCELADA</div>
+                    <table class="o_box" t-if="doc._get_associated_cdcs()">
+                        <tr t-foreach="doc._get_associated_cdcs()" t-as="cdc">
+                            <td><b>Documento asociado, factura electrónica CDC:</b>
+                                <span t-out="cdc" /></td>
+                        </tr>
+                    </table>
+                    <t t-call="l10n_py_stock.remission_data" />
+                    <t t-call="l10n_py_stock.remission_goods">
+                        <t t-set="rows" t-value="doc._get_goods_rows()" />
+                    </t>
+                    <t t-call="l10n_py_stock.remission_notes" />
+                    <t t-call="l10n_py_stock.remission_signature" />
+                    <table class="o_box" style="page-break-inside: avoid">
+                        <tr>
+                            <td style="width: 150px">
+                                <img
+                                    t-if="doc.l10n_py_qr_string"
+                                    t-att-src="image_data_uri(doc._get_qr_image())"
+                                    style="width: 135px; height: 135px"
+                                    alt="Código QR"
+                                />
+                            </td>
+                            <td style="vertical-align: middle">
+                                <div>Consulte la validez de esta Nota de Remisión electrónica con el número de CDC impreso abajo en:</div>
+                                <div
+                                    class="mb-2"
+                                >https://ekuatia.set.gov.py/consultas/</div>
+                                <div class="mb-2"><b>CDC: <span
+                                            t-out="doc._get_cdc_groups()"
+                                        /></b></div>
+                                <div
+                                ><b>ESTE DOCUMENTO ES UNA REPRESENTACIÓN GRÁFICA DE UN DOCUMENTO ELECTRÓNICO (XML)</b></div>
+                                <div t-if="doc.l10n_py_edi_protocol">Protocolo de autorización: <span
+                                        t-out="doc.l10n_py_edi_protocol"
+                                    /></div>
+                                <div>Si su documento electrónico presenta algún error, puede solicitar la modificación dentro de las 72 horas siguientes a la emisión de este comprobante.</div>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>
