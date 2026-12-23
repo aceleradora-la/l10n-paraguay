@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+from dateutil.relativedelta import relativedelta
+
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
@@ -284,11 +286,23 @@ class TestDocumentTypeValidation(TransactionCase):
         move = self._create_move(
             "7",
             l10n_py_nre_motive="1",
-            l10n_py_nre_estimated_invoice_date=date.today() + timedelta(days=10),
+            l10n_py_nre_estimated_invoice_date=date.today() + relativedelta(day=31),
             invoice_date=date.today(),
         )
         errors = move._validate_edi_document_type()
         self.assertFalse(errors)
+
+    def test_nre_estimated_date_next_month(self):
+        """SIFEN 2604: la fecha estimada no puede pasar del mes de emisión"""
+        move = self._create_move(
+            "7",
+            l10n_py_nre_motive="1",
+            l10n_py_nre_estimated_invoice_date=date.today()
+            + relativedelta(months=1, day=1),
+            invoice_date=date.today(),
+        )
+        errors = move._validate_edi_document_type()
+        self.assertTrue(any("mes de emisión" in e for e in errors))
 
     def test_nre_same_ruc_transfer(self):
         """F07: NRE entre locales com mesmo RUC → sem erros"""

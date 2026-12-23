@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <record id="remission_company_rule" model="ir.rule">
+        <field name="name">Notas de remisión: multiempresa</field>
+        <field name="model_id" ref="model_l10n_py_remission" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="vehicle_company_rule" model="ir.rule">
+        <field name="name">Vehículos de traslado: multiempresa</field>
+        <field name="model_id" ref="model_l10n_py_vehicle" />
+        <field name="domain_force">[('company_id', 'in', company_ids + [False])]</field>
+    </record>
+</odoo>

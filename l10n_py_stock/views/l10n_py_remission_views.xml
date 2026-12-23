@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="l10n_py_remission_form" model="ir.ui.view">
+        <field name="name">l10n_py.remission.form</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="arch" type="xml">
+            <form create="false">
+                <header>
+                    <button
+                        name="action_issue"
+                        type="object"
+                        string="Emitir"
+                        class="btn-primary"
+                        invisible="state != 'draft'"
+                    />
+                    <button
+                        name="action_print"
+                        type="object"
+                        string="Imprimir"
+                        invisible="state == 'draft'"
+                    />
+                    <button
+                        name="action_cancel"
+                        type="object"
+                        string="Anular"
+                        invisible="state != 'issued'"
+                    />
+                    <field name="state" widget="statusbar" />
+                </header>
+                <div
+                    class="alert alert-info mb-0"
+                    role="alert"
+                    invisible="state != 'draft' or picking_state == 'done'"
+                >
+                    Puede completar los datos ahora. La emisión se habilita al validar la operación.
+                </div>
+                <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" />
+                        </h1>
+                    </div>
+                    <field name="company_id" invisible="1" />
+                    <field name="currency_id" invisible="1" />
+                    <field name="picking_state" invisible="1" />
+                    <group>
+                        <group name="document" string="Documento">
+                            <field name="picking_id" />
+                            <field name="mode" />
+                            <field
+                                name="authorization_id"
+                                readonly="state != 'draft'"
+                                options="{'no_create': True}"
+                            />
+                            <field
+                                name="manual_number"
+                                invisible="mode != 'preprinted' or state != 'draft'"
+                            />
+                            <field name="issue_date" invisible="not issue_date" />
+                            <field
+                                name="cancel_reason"
+                                invisible="state != 'cancelled'"
+                            />
+                        </group>
+                        <group name="motive" string="Motivo">
+                            <field name="motive" readonly="state != 'draft'" />
+                            <field
+                                name="motive_description"
+                                invisible="motive != '99'"
+                                required="motive == '99'"
+                                readonly="state != 'draft'"
+                            />
+                            <field name="responsible" readonly="state != 'draft'" />
+                            <field
+                                name="invoice_ids"
+                                widget="many2many_tags"
+                                readonly="state != 'draft'"
+                                options="{'no_create': True}"
+                            />
+                            <field
+                                name="invoice_names"
+                                groups="!account.group_account_invoice,!account.group_account_readonly"
+                            />
+                            <field
+                                name="estimated_invoice_date"
+                                invisible="motive != '1'"
+                                readonly="state != 'draft'"
+                            />
+                            <field
+                                name="import_clearance_number"
+                                invisible="motive != '5'"
+                                readonly="state != 'draft'"
+                            />
+                        </group>
+                    </group>
+                    <group>
+                        <group name="route" string="Traslado">
+                            <field name="partner_id" readonly="state != 'draft'" />
+                            <field
+                                name="departure_partner_id"
+                                readonly="state != 'draft'"
+                                context="{'show_address': 1}"
+                            />
+                            <field
+                                name="delivery_partner_id"
+                                readonly="state != 'draft'"
+                                context="{'show_address': 1}"
+                            />
+                            <field name="kilometers" readonly="state != 'draft'" />
+                            <field name="date_start" readonly="state != 'draft'" />
+                            <field name="date_end" readonly="state != 'draft'" />
+                        </group>
+                        <group name="transport" string="Transporte">
+                            <field name="transport_mode" readonly="state != 'draft'" />
+                            <field name="transport_type" readonly="state != 'draft'" />
+                            <field
+                                name="carrier_id"
+                                invisible="transport_type != '2'"
+                                required="transport_type == '2'"
+                                readonly="state != 'draft'"
+                            />
+                            <field
+                                name="vehicle_ids"
+                                widget="many2many_tags"
+                                readonly="state != 'draft'"
+                            />
+                            <field
+                                name="flight_number"
+                                invisible="transport_mode != '3'"
+                                readonly="state != 'draft'"
+                            />
+                            <field name="driver_id" readonly="state != 'draft'" />
+                            <field
+                                name="freight_payer"
+                                required="1"
+                                readonly="state != 'draft'"
+                            />
+                            <field
+                                name="freight_amount"
+                                invisible="transport_type != '2'"
+                                readonly="state != 'draft'"
+                            />
+                            <field
+                                name="freight_tax_amount"
+                                invisible="transport_type != '2'"
+                                readonly="state != 'draft'"
+                            />
+                            <field
+                                name="freight_invoice"
+                                invisible="transport_type != '2'"
+                                readonly="state != 'draft'"
+                            />
+                        </group>
+                    </group>
+                    <group>
+                        <group name="cargo" string="Condiciones de la carga">
+                            <field name="cold_chain" readonly="state != 'draft'" />
+                            <field name="dangerous_goods" readonly="state != 'draft'" />
+                            <field name="tolerance" readonly="state != 'draft'" />
+                        </group>
+                        <group name="note" string="Observaciones">
+                            <field
+                                name="note"
+                                nolabel="1"
+                                colspan="2"
+                                readonly="state != 'draft'"
+                            />
+                        </group>
+                    </group>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="l10n_py_remission_list" model="ir.ui.view">
+        <field name="name">l10n_py.remission.list</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="arch" type="xml">
+            <list create="false">
+                <field name="name" />
+                <field name="issue_date" />
+                <field name="partner_id" />
+                <field name="motive" />
+                <field name="picking_id" />
+                <field name="authorization_id" optional="hide" />
+                <field name="mode" optional="show" />
+                <field name="company_id" groups="base.group_multi_company" />
+                <field
+                    name="state"
+                    widget="badge"
+                    decoration-success="state == 'issued'"
+                    decoration-muted="state == 'cancelled'"
+                />
+            </list>
+        </field>
+    </record>
+
+    <record id="l10n_py_remission_search" model="ir.ui.view">
+        <field name="name">l10n_py.remission.search</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <field name="partner_id" />
+                <field name="picking_id" />
+                <field name="vehicle_ids" />
+                <filter
+                    name="draft"
+                    string="Borrador"
+                    domain="[('state', '=', 'draft')]"
+                />
+                <filter
+                    name="issued"
+                    string="Emitidas"
+                    domain="[('state', '=', 'issued')]"
+                />
+                <filter
+                    name="cancelled"
+                    string="Anuladas"
+                    domain="[('state', '=', 'cancelled')]"
+                />
+                <separator />
+                <filter name="issue_date" date="issue_date" />
+                <group>
+                    <filter
+                        name="group_partner"
+                        string="Destinatario"
+                        context="{'group_by': 'partner_id'}"
+                    />
+                    <filter
+                        name="group_date"
+                        string="Fecha de emisión"
+                        context="{'group_by': 'issue_date'}"
+                    />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_l10n_py_remission" model="ir.actions.act_window">
+        <field name="name">Notas de remisión</field>
+        <field name="res_model">l10n_py.remission</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p
+                class="o_view_nocontent_smiling_face"
+            >Todavía no hay notas de remisión</p>
+            <p>Se crean desde cada entrega, con el botón Nota de remisión.</p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_l10n_py_remission"
+        name="Notas de remisión"
+        parent="stock.menu_stock_warehouse_mgmt"
+        action="action_l10n_py_remission"
+        sequence="90"
+    />
+</odoo>

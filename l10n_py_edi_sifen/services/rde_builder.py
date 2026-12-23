@@ -74,6 +74,7 @@ from pysifen.de.bindings.de_v150.de_v150 import (
     TgPagCont,
     TgPagCred,
     TgPagCredICondCred,
+    TgRasMerc,
     TgTotSub,
     TgTransp,
     TgValorItem,
@@ -305,6 +306,8 @@ class RDeBuilder:
             iTipEmi=tip_emi,
             dDesTipEmi=_TIP_EMI_DESC.get(tip_emi, TdDesTipEmi.NORMAL),
             dCodSeg=self.data.get("codigoSeguridadAleatorio", "000000000"),
+            dInfoEmi=self.data.get("informacionEmisor") or None,
+            dInfoFisc=self.data.get("informacionFiscal") or None,
         )
 
     def _build_gTimb(self):
@@ -484,6 +487,8 @@ class RDeBuilder:
         )
         if remision.get("fechaEstimada"):
             nre.dFecEm = remision["fechaEstimada"]
+        if remision.get("costoFlete"):
+            nre.cPreFle = _dec(remision["costoFlete"])
         return nre
 
     def _build_gPaConEIni(self, cond):
@@ -570,6 +575,9 @@ class RDeBuilder:
             dNuDespImp=transp_data.get("numeroDespachoImportacion") or None,
             dFinTras=transp_data.get("fechaFin") or None,
         )
+        if transp_data.get("paisDestino"):
+            transp.cPaisDest = transp_data["paisDestino"]
+            transp.dDesPaisDest = transp_data.get("paisDestinoDescripcion")
         if transp_data.get("fechaInicio"):
             transp.dIniTras = XmlDate.from_string(transp_data["fechaInicio"])
         if transp_data.get("salida"):
@@ -610,6 +618,8 @@ class RDeBuilder:
             dTipIdenVeh=tipo_ident,
             dNroIDVeh=numero if tipo_ident == "1" else None,
             dNroMatVeh=numero if tipo_ident == "2" else None,
+            dAdicVeh=vehiculo.get("datosAdicionales") or None,
+            dNroVuelo=vehiculo.get("numeroVuelo") or None,
         )
 
     def _build_gCamTrans(self, transportista):
@@ -650,6 +660,15 @@ class RDeBuilder:
                 item.gCamIVA = self._build_gCamIVA(item_data)
             if item_data.get("ncm"):
                 item.dNCM = item_data["ncm"]
+            if item_data.get("informacionAdicional"):
+                item.dInfItem = item_data["informacionAdicional"]
+            rastreo = item_data.get("rastreo")
+            if rastreo:
+                item.gRasMerc = TgRasMerc(
+                    dNumLote=rastreo.get("lote") or None,
+                    dVencMerc=rastreo.get("vencimiento") or None,
+                    dNSerie=rastreo.get("serie") or None,
+                )
             items.append(item)
         return items
 

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="l10n_py_remission_cancel_form" model="ir.ui.view">
+        <field name="name">l10n_py.remission.cancel.form</field>
+        <field name="model">l10n_py.remission.cancel</field>
+        <field name="arch" type="xml">
+            <form>
+                <p>
+                    El número queda registrado como anulado y no se vuelve a usar. Después puede
+                    emitir otra nota de remisión para la misma operación.
+                </p>
+                <group>
+                    <field name="remission_id" invisible="1" />
+                    <field name="reason" />
+                </group>
+                <footer>
+                    <button
+                        name="action_confirm"
+                        type="object"
+                        string="Anular"
+                        class="btn-primary"
+                    />
+                    <button special="cancel" string="Volver" />
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

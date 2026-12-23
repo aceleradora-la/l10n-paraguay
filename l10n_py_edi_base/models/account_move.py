@@ -1172,15 +1172,12 @@ class AccountMove(models.Model):
             if self.l10n_py_nre_estimated_invoice_date and self.invoice_date:
                 est_date = self.l10n_py_nre_estimated_invoice_date
                 inv_date = self.invoice_date
-                # La fecha estimada no debe superar el mes siguiente
-                if est_date.month > inv_date.month + 1 or (
-                    est_date.year > inv_date.year
-                    and not (inv_date.month == 12 and est_date.month == 1)
-                ):
+                # RG 41/2014, art. 4: hasta el último día del mes del traslado
+                if (est_date.year, est_date.month) > (inv_date.year, inv_date.month):
                     errors.append(
                         _(
                             "La fecha estimada de facturación no puede "
-                            "exceder el mes siguiente al de emisión."
+                            "superar el mes de emisión."
                         )
                     )
             # Motivo "7" (entre locales) → RUC receptor = RUC emissor

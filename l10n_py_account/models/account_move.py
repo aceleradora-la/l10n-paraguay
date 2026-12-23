@@ -286,6 +286,13 @@ class AccountMove(models.Model):
             "UPDATE account_authorization SET write_date = write_date WHERE id = %s",
             (auth.id,),
         )
+        max_num = self._l10n_py_last_used_number(auth)
+        return max(max_num + 1, auth.invoice_number_from or 1)
+
+    @api.model
+    def _l10n_py_last_used_number(self, auth):
+        """Último número usado del timbrado (0 si no hay). Los módulos que
+        numeran otros documentos con timbrado lo extienden."""
         self.env.cr.execute(
             """
             SELECT COALESCE(MAX(l10n_py_invoice_number), 0)
@@ -296,8 +303,7 @@ class AccountMove(models.Model):
             """,
             (auth.id,),
         )
-        max_num = self.env.cr.fetchone()[0]
-        return max(max_num + 1, auth.invoice_number_from or 1)
+        return self.env.cr.fetchone()[0]
 
     # ============== COMPUTE METHODS ==============
 

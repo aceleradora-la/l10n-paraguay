@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+from dateutil.relativedelta import relativedelta
+
 from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
@@ -321,7 +323,7 @@ class TestEdiDemoScenarios(TransactionCase):
         move = self._create_move(
             "7",
             l10n_py_nre_motive="1",
-            l10n_py_nre_estimated_invoice_date=date.today() + timedelta(days=10),
+            l10n_py_nre_estimated_invoice_date=date.today() + relativedelta(day=31),
             invoice_date=date.today(),
         )
         errors = move._validate_edi_document_type()

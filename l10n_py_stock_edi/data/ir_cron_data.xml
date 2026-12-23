@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <record id="ir_cron_remission_edi" model="ir.cron">
+        <field name="name">Paraguay: enviar y consultar notas de remisión</field>
+        <field name="model_id" ref="l10n_py_stock.model_l10n_py_remission" />
+        <field name="state">code</field>
+        <field name="code">model._cron_edi()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+    </record>
+</odoo>
