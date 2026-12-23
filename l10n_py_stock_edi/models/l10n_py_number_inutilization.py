@@ -1,5 +1,5 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-from odoo import _, api, models
+from odoo import api, models
 from odoo.exceptions import ValidationError
 
 
@@ -26,7 +26,7 @@ class NumberInutilization(models.Model):
             )
             if used:
                 raise ValidationError(
-                    _(
+                    self.env._(
                         "El rango incluye números usados en notas de remisión: %s.",
                         ", ".join(used.mapped("display_name")),
                     )

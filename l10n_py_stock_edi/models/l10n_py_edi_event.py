@@ -1,5 +1,5 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 
@@ -28,7 +28,9 @@ class L10nPyEdiEvent(models.Model):
             return super()._check_cancel_allowed(cdc)
         if self.remission_id.l10n_py_cdc != cdc:
             raise UserError(
-                _("El CDC del evento no coincide con el de la nota de remisión.")
+                self.env._(
+                    "El CDC del evento no coincide con el de la nota de remisión."
+                )
             )
         return self.remission_id._edi_check_cancel_allowed()
 

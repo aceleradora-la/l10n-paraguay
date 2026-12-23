@@ -1,5 +1,5 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
 
@@ -56,7 +56,7 @@ class StockPickingType(models.Model):
                 continue
             if not auth:
                 raise ValidationError(
-                    _(
+                    self.env._(
                         "Elija el timbrado de las notas de remisión en el tipo de "
                         "operación %s.",
                         picking_type.display_name,
@@ -64,7 +64,7 @@ class StockPickingType(models.Model):
                 )
             if auth.l10n_latam_document_type_id.code != "7":
                 raise ValidationError(
-                    _("El timbrado %s no es de notas de remisión.", auth.name)
+                    self.env._("El timbrado %s no es de notas de remisión.", auth.name)
                 )
 
     @api.constrains(
@@ -80,7 +80,7 @@ class StockPickingType(models.Model):
                 or picking_type.l10n_py_remission_top_margin < 0
             ):
                 raise ValidationError(
-                    _(
+                    self.env._(
                         "Las copias y las líneas por hoja deben ser al menos 1, y el "
                         "margen no puede ser negativo."
                     )

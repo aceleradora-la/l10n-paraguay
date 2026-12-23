@@ -1,5 +1,5 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-from odoo import _, models
+from odoo import models
 from odoo.exceptions import ValidationError
 
 
@@ -47,7 +47,7 @@ class AccountAuthorization(models.Model):
         )
         if used:
             raise ValidationError(
-                _(
+                self.env._(
                     "El número %(number)s ya fue utilizado en la nota de remisión "
                     "%(remission)s.",
                     number=number,

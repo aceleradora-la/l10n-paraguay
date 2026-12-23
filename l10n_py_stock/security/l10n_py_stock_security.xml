@@ -8,8 +8,6 @@
     <record id="vehicle_company_rule" model="ir.rule">
         <field name="name">Vehículos de traslado: multiempresa</field>
         <field name="model_id" ref="model_l10n_py_vehicle" />
-        <field
-            name="domain_force"
-        >[('company_id', 'in', company_ids + [False])]</field>
+        <field name="domain_force">[('company_id', 'in', company_ids + [False])]</field>
     </record>
 </odoo>

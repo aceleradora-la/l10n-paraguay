@@ -23,8 +23,9 @@
                     t-attf-style="#{'' if doc_last else 'page-break-after: always;'}"
                 >
                     <t t-call="l10n_py_stock.remission_style" />
-                    <div style="text-align: center"><b
-                        >KuDE de Nota de Remisión electrónica</b></div>
+                    <div style="text-align: center">
+                        <b>KuDE de Nota de Remisión electrónica</b>
+                    </div>
                     <table class="o_box">
                         <tr>
                             <td style="width: 58%">
@@ -34,15 +35,13 @@
                                     style="max-height: 50px; max-width: 200px"
                                     alt="Logo"
                                 />
-                                <div style="font-size: 14px"><b
-                                        t-out="company.name"
-                                    /></div>
-                                <div
-                                    t-out="doc._format_address(company.partner_id)"
-                                />
+                                <div style="font-size: 14px">
+                                    <b t-out="company.name" />
+                                </div>
+                                <div t-out="doc._format_address(company.partner_id)" />
                                 <div t-if="company.phone">Tel.: <span
-                                        t-out="company.phone"
-                                    /></div>
+                                    t-out="company.phone"
+                                /></div>
                                 <div t-if="company.email" t-out="company.email" />
                                 <div
                                     t-foreach="company.sudo().l10n_py_economic_activity_ids"
@@ -50,25 +49,23 @@
                                     t-out="activity.name"
                                 />
                             </td>
-                            <td
-                                style="border-left: 1px solid #000; text-align: center"
-                            >
+                            <td style="border-left: 1px solid #000; text-align: center">
                                 <div>RUC: <span
-                                        t-out="company.l10n_py_ruc_full"
-                                    /></div>
-                                <div><b>Timbrado Nº <span
-                                            t-out="auth.name"
-                                        /></b></div>
+                                    t-out="company.l10n_py_ruc_full"
+                                /></div>
+                                <div>
+                                    <b>Timbrado Nº <span t-out="auth.name" /></b>
+                                </div>
                                 <div>Fecha de inicio de vigencia: <span
-                                        t-field="auth.date_from"
-                                        t-options="{'format': 'dd/MM/yyyy'}"
-                                    /></div>
-                                <div
-                                    style="font-size: 14px"
-                                ><b>NOTA DE REMISIÓN ELECTRÓNICA</b></div>
-                                <div style="font-size: 15px"><b
-                                        t-out="doc.name"
-                                    /></div>
+                                    t-field="auth.date_from"
+                                    t-options="{'format': 'dd/MM/yyyy'}"
+                                /></div>
+                                <div style="font-size: 14px">
+                                    <b>NOTA DE REMISIÓN ELECTRÓNICA</b>
+                                </div>
+                                <div style="font-size: 15px">
+                                    <b t-out="doc.name" />
+                                </div>
                             </td>
                         </tr>
                     </table>
@@ -78,8 +75,10 @@
                     >CANCELADA</div>
                     <table class="o_box" t-if="doc._get_associated_cdcs()">
                         <tr t-foreach="doc._get_associated_cdcs()" t-as="cdc">
-                            <td><b>Documento asociado, factura electrónica CDC:</b>
-                                <span t-out="cdc" /></td>
+                            <td>
+                                <b>Documento asociado, factura electrónica CDC:</b>
+                                <span t-out="cdc" />
+                            </td>
                         </tr>
                     </table>
                     <t t-call="l10n_py_stock.remission_data" />
@@ -99,19 +98,25 @@
                                 />
                             </td>
                             <td style="vertical-align: middle">
-                                <div>Consulte la validez de esta Nota de Remisión electrónica con el número de CDC impreso abajo en:</div>
+                                <div
+                                >Consulte la validez de esta Nota de Remisión electrónica con el número de CDC impreso abajo en:</div>
                                 <div
                                     class="mb-2"
                                 >https://ekuatia.set.gov.py/consultas/</div>
-                                <div class="mb-2"><b>CDC: <span
-                                            t-out="doc._get_cdc_groups()"
-                                        /></b></div>
+                                <div class="mb-2">
+                                    <b>CDC: <span t-out="doc._get_cdc_groups()" /></b>
+                                </div>
+                                <div>
+                                    <b
+                                    >ESTE DOCUMENTO ES UNA REPRESENTACIÓN GRÁFICA DE UN DOCUMENTO ELECTRÓNICO (XML)</b>
+                                </div>
                                 <div
-                                ><b>ESTE DOCUMENTO ES UNA REPRESENTACIÓN GRÁFICA DE UN DOCUMENTO ELECTRÓNICO (XML)</b></div>
-                                <div t-if="doc.l10n_py_edi_protocol">Protocolo de autorización: <span
-                                        t-out="doc.l10n_py_edi_protocol"
-                                    /></div>
-                                <div>Si su documento electrónico presenta algún error, puede solicitar la modificación dentro de las 72 horas siguientes a la emisión de este comprobante.</div>
+                                    t-if="doc.l10n_py_edi_protocol"
+                                >Protocolo de autorización: <span
+                                    t-out="doc.l10n_py_edi_protocol"
+                                /></div>
+                                <div
+                                >Si su documento electrónico presenta algún error, puede solicitar la modificación dentro de las 72 horas siguientes a la emisión de este comprobante.</div>
                             </td>
                         </tr>
                     </table>

@@ -3,7 +3,7 @@ import calendar
 import re
 from datetime import datetime, timedelta, timezone
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tools import float_is_zero, formatLang
@@ -221,11 +221,11 @@ class Remission(models.Model):
     def _compute_name(self):
         for remission in self:
             if not remission.number_first:
-                remission.name = _("Borrador")
+                remission.name = self.env._("Borrador")
                 continue
             name = remission._format_number(remission.number_first)
             if remission.number_last > remission.number_first:
-                name = _(
+                name = self.env._(
                     "%(first)s a %(last)s",
                     first=name,
                     last=f"{remission.number_last:07d}",
@@ -274,7 +274,7 @@ class Remission(models.Model):
         picking_type = picking.picking_type_id
         if not picking_type.l10n_py_remission_mode:
             raise UserError(
-                _(
+                self.env._(
                     "El tipo de operación %s no emite notas de remisión.",
                     picking_type.display_name,
                 )
@@ -438,7 +438,7 @@ class Remission(models.Model):
             else f"{lot['name']} ({self._format_quantity(lot['quantity'])})"
             for lot in item["lots"]
         ]
-        rows = [_("Series:") if serial else _("Lotes:")]
+        rows = [self.env._("Series:") if serial else self.env._("Lotes:")]
         for text in texts:
             if len(rows[-1]) + len(text) + 2 > width:
                 rows.append("")
@@ -469,13 +469,13 @@ class Remission(models.Model):
     def _address_errors(self, partner, label):
         errors = []
         if not partner.street:
-            errors.append(_("%s: falta la dirección.", label))
+            errors.append(self.env._("%s: falta la dirección.", label))
         if partner.country_id.code in (False, "PY") and not (
             partner.city_id or partner.city
         ):
-            errors.append(_("%s: falta la ciudad.", label))
+            errors.append(self.env._("%s: falta la ciudad.", label))
         if partner.country_id.code in (False, "PY") and not partner.state_id:
-            errors.append(_("%s: falta el departamento.", label))
+            errors.append(self.env._("%s: falta el departamento.", label))
         return errors
 
     def _get_issue_errors(self):
@@ -483,59 +483,73 @@ class Remission(models.Model):
         self.ensure_one()
         errors = []
         if not self._prepare_goods():
-            errors.append(_("La operación no tiene mercadería para trasladar."))
+            errors.append(
+                self.env._("La operación no tiene mercadería para trasladar.")
+            )
         if self.motive == "99" and len(self.motive_description or "") < 5:
-            errors.append(_("Describa el motivo del traslado (al menos 5 letras)."))
+            errors.append(
+                self.env._("Describa el motivo del traslado (al menos 5 letras).")
+            )
         if not 1 <= self.kilometers <= 99999:
-            errors.append(_("Indique los kilómetros estimados (1 a 99999)."))
+            errors.append(self.env._("Indique los kilómetros estimados (1 a 99999)."))
         if not self.date_start or not self.date_end:
-            errors.append(_("Indique las fechas de inicio y fin del traslado."))
+            errors.append(
+                self.env._("Indique las fechas de inicio y fin del traslado.")
+            )
         elif self.date_end < self.date_start:
-            errors.append(_("El traslado no puede terminar antes de empezar."))
+            errors.append(self.env._("El traslado no puede terminar antes de empezar."))
         if (
             self.motive == "1"
             and not self.sudo().invoice_ids
             and not self.estimated_invoice_date
         ):
             errors.append(
-                _("Traslado por venta sin factura: indique la fecha estimada.")
+                self.env._("Traslado por venta sin factura: indique la fecha estimada.")
             )
         if self.motive == "5" and not self.import_clearance_number:
-            errors.append(_("Indique el número de despacho de importación."))
+            errors.append(self.env._("Indique el número de despacho de importación."))
         if not self.partner_id.vat and not self.partner_id.l10n_py_doc_number:
-            errors.append(_("El destinatario no tiene RUC ni documento."))
-        errors += self._address_errors(self.departure_partner_id, _("Punto de partida"))
-        errors += self._address_errors(self.delivery_partner_id, _("Punto de llegada"))
+            errors.append(self.env._("El destinatario no tiene RUC ni documento."))
+        errors += self._address_errors(
+            self.departure_partner_id, self.env._("Punto de partida")
+        )
+        errors += self._address_errors(
+            self.delivery_partner_id, self.env._("Punto de llegada")
+        )
         return errors + self._get_transport_errors()
 
     def _get_transport_errors(self):
         errors = []
         if not self.vehicle_ids:
-            errors.append(_("Indique el vehículo."))
+            errors.append(self.env._("Indique el vehículo."))
         elif len(self.vehicle_ids) > MAX_VEHICLES:
-            errors.append(_("Se admiten hasta %s vehículos.", MAX_VEHICLES))
+            errors.append(self.env._("Se admiten hasta %s vehículos.", MAX_VEHICLES))
         if not self.driver_id:
-            errors.append(_("Indique el chofer."))
+            errors.append(self.env._("Indique el chofer."))
         else:
             if not self.driver_id.vat and not self.driver_id.l10n_py_doc_number:
-                errors.append(_("El chofer no tiene documento."))
+                errors.append(self.env._("El chofer no tiene documento."))
             if not self.driver_id.street:
-                errors.append(_("El chofer no tiene dirección."))
+                errors.append(self.env._("El chofer no tiene dirección."))
         if self.transport_type == "2":
             if not self.carrier_id:
-                errors.append(_("Indique la empresa transportista."))
+                errors.append(self.env._("Indique la empresa transportista."))
             elif not self.carrier_id.vat or not self.carrier_id.street:
-                errors.append(_("El transportista debe tener RUC y dirección."))
+                errors.append(
+                    self.env._("El transportista debe tener RUC y dirección.")
+                )
         return errors
 
     def _check_can_issue(self):
         self.ensure_one()
         if self.state != "draft":
-            raise UserError(_("La nota de remisión ya fue emitida."))
+            raise UserError(self.env._("La nota de remisión ya fue emitida."))
         others = self.picking_id.l10n_py_remission_ids - self
         if others.filtered(lambda remission: remission.state == "issued"):
             raise UserError(
-                _("La operación ya tiene una nota de remisión vigente: anúlela antes.")
+                self.env._(
+                    "La operación ya tiene una nota de remisión vigente: anúlela antes."
+                )
             )
         # Al recibir, el traslado ocurre antes de validar la operación.
         ready = ("done",)
@@ -543,14 +557,14 @@ class Remission(models.Model):
             ready = ("assigned", "done")
         if self.picking_id.state not in ready:
             raise UserError(
-                _("Valide la operación antes de emitir la nota de remisión.")
+                self.env._("Valide la operación antes de emitir la nota de remisión.")
             )
         if self.motive == "1" and not self.sudo().invoice_ids:
             self.sudo().invoice_ids = self._find_invoices(self.picking_id)
         errors = self._get_issue_errors()
         if errors:
             raise UserError(
-                _("Complete la nota de remisión:")
+                self.env._("Complete la nota de remisión:")
                 + "\n"
                 + "\n".join(f"- {error}" for error in errors)
             )
@@ -567,7 +581,9 @@ class Remission(models.Model):
         self.ensure_one()
         auth = self.authorization_id.sudo()
         if auth.l10n_latam_document_type_id.code != "7":
-            raise UserError(_("El timbrado %s no es de notas de remisión.", auth.name))
+            raise UserError(
+                self.env._("El timbrado %s no es de notas de remisión.", auth.name)
+            )
         auth.check_validity()
         # Bloquea el timbrado, así que va también cuando el número es manual.
         first = self.env["account.move"].sudo()._l10n_py_next_invoice_number(auth)
@@ -595,7 +611,9 @@ class Remission(models.Model):
     def action_print(self):
         self.ensure_one()
         if self.state == "draft":
-            raise UserError(_("Emita la nota de remisión antes de imprimirla."))
+            raise UserError(
+                self.env._("Emita la nota de remisión antes de imprimirla.")
+            )
         return self._get_report().report_action(self, config=False)
 
     def _get_report(self):
@@ -605,10 +623,10 @@ class Remission(models.Model):
     def action_cancel(self):
         self.ensure_one()
         if self.state != "issued":
-            raise UserError(_("Solo se anulan notas de remisión emitidas."))
+            raise UserError(self.env._("Solo se anulan notas de remisión emitidas."))
         return {
             "type": "ir.actions.act_window",
-            "name": _("Anular nota de remisión"),
+            "name": self.env._("Anular nota de remisión"),
             "res_model": "l10n_py.remission.cancel",
             "view_mode": "form",
             "target": "new",
@@ -619,15 +637,17 @@ class Remission(models.Model):
         """Anula conservando el número, que no se vuelve a usar."""
         self.ensure_one()
         if self.state != "issued":
-            raise UserError(_("Solo se anulan notas de remisión emitidas."))
+            raise UserError(self.env._("Solo se anulan notas de remisión emitidas."))
         self.write({"state": "cancelled", "cancel_reason": reason})
-        self.message_post(body=_("Anulada: %s", reason))
+        self.message_post(body=self.env._("Anulada: %s", reason))
 
     @api.ondelete(at_uninstall=False)
     def _unlink_only_draft(self):
         if self.filtered(lambda rem: rem.state != "draft" or rem.number_first):
             raise UserError(
-                _("Una nota de remisión numerada no se elimina: debe anularse.")
+                self.env._(
+                    "Una nota de remisión numerada no se elimina: debe anularse."
+                )
             )
 
     # ------------------------------------------------------------------
@@ -638,12 +658,12 @@ class Remission(models.Model):
         """Destino de cada ejemplar (RG 41/2014, art. 1)."""
         self.ensure_one()
         copies = [
-            _("Original: Destinatario de las mercaderías"),
-            _("1ª copia: Copia para el remitente de las mercaderías"),
-            _("2ª copia: Copia para la Administración Tributaria"),
+            self.env._("Original: Destinatario de las mercaderías"),
+            self.env._("1ª copia: Copia para el remitente de las mercaderías"),
+            self.env._("2ª copia: Copia para la Administración Tributaria"),
         ]
         if self.transport_type == "2":
-            copies.append(_("3ª copia: Copia para el transportista"))
+            copies.append(self.env._("3ª copia: Copia para el transportista"))
         return copies
 
     def _get_selection_label(self, field):
@@ -692,9 +712,9 @@ class Remission(models.Model):
     def _get_cargo_legends(self):
         legends = []
         if self.cold_chain:
-            legends.append(_("Mercaderías con cadena de Frío"))
+            legends.append(self.env._("Mercaderías con cadena de Frío"))
         if self.dangerous_goods:
-            legends.append(_("Carga Peligrosa"))
+            legends.append(self.env._("Carga Peligrosa"))
         if self.motive == "10":
-            legends.append(_("Emisor Móvil"))
+            legends.append(self.env._("Emisor Móvil"))
         return legends

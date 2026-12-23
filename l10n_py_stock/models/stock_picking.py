@@ -1,5 +1,5 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 
 
 class StockPicking(models.Model):
@@ -43,7 +43,7 @@ class StockPicking(models.Model):
                 )
         return {
             "type": "ir.actions.act_window",
-            "name": _("Nota de remisión"),
+            "name": self.env._("Nota de remisión"),
             "res_model": "l10n_py.remission",
             "view_mode": "form",
             "res_id": remission.id,

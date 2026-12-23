@@ -1,7 +1,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 import re
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
 
@@ -53,14 +53,20 @@ class Vehicle(models.Model):
         for vehicle in self:
             if len((vehicle.vehicle_type or "").strip()) < 4:
                 raise ValidationError(
-                    _("El tipo de vehículo debe tener entre 4 y 10 caracteres.")
+                    self.env._(
+                        "El tipo de vehículo debe tener entre 4 y 10 caracteres."
+                    )
                 )
             size = len(re.sub(r"[\s-]", "", vehicle.number or ""))
             if vehicle.identification_type == "2" and not 6 <= size <= 7:
                 raise ValidationError(
-                    _("La matrícula debe tener 6 o 7 caracteres, sin contar guiones.")
+                    self.env._(
+                        "La matrícula debe tener 6 o 7 caracteres, sin contar guiones."
+                    )
                 )
             if size > 20:
                 raise ValidationError(
-                    _("El número de identificación admite hasta 20 caracteres.")
+                    self.env._(
+                        "El número de identificación admite hasta 20 caracteres."
+                    )
                 )

@@ -90,8 +90,10 @@
                     <span t-out="doc._get_motive_label()" />
                 </td>
                 <td>
-                    <t t-if="invoices"><b>Factura:</b>
-                        <span t-out="invoices" /></t>
+                    <t t-if="invoices">
+                        <b>Factura:</b>
+                        <span t-out="invoices" />
+                    </t>
                     <t t-elif="doc.estimated_invoice_date and doc.motive == '1'">
                         <b>Factura a emitir, a más tardar el</b>
                         <span
@@ -115,10 +117,7 @@
                 </td>
                 <td>
                     <b>Fin estimado del traslado:</b>
-                    <span
-                        t-field="doc.date_end"
-                        t-options="{'format': 'dd/MM/yyyy'}"
-                    />
+                    <span t-field="doc.date_end" t-options="{'format': 'dd/MM/yyyy'}" />
                 </td>
             </tr>
             <tr>
@@ -160,16 +159,16 @@
             <tr t-foreach="doc.vehicle_ids" t-as="vehicle">
                 <td style="width: 50%">
                     <b>Vehículo:</b>
-                    <span t-out="vehicle.vehicle_type" /> <span
-                        t-out="vehicle.brand"
-                    />
+                    <span t-out="vehicle.vehicle_type" />
+                    <span t-out="vehicle.brand" />
                 </td>
                 <td>
                     <b t-if="vehicle.identification_type == '2'">Matrícula:</b>
                     <b t-else="">Nº de identificación:</b>
                     <span t-out="vehicle.number" />
                     <t t-if="vehicle_first and doc.flight_number">
-                        <b>Vuelo:</b> <span t-out="doc.flight_number" />
+                        <b>Vuelo:</b>
+                        <span t-out="doc.flight_number" />
                     </t>
                 </td>
             </tr>
@@ -203,8 +202,10 @@
                     <span t-field="doc.freight_tax_amount" />
                 </td>
                 <td>
-                    <t t-if="doc.freight_invoice"><b>Factura del flete:</b>
-                        <span t-out="doc.freight_invoice" /></t>
+                    <t t-if="doc.freight_invoice">
+                        <b>Factura del flete:</b>
+                        <span t-out="doc.freight_invoice" />
+                    </t>
                 </td>
             </tr>
         </table>
@@ -234,10 +235,12 @@
             <b t-out="' - '.join(doc._get_cargo_legends())" />
         </p>
         <p t-if="doc.tolerance" class="mb-1">
-            <b>Tolerancia o merma:</b> <span t-out="doc.tolerance" />
+            <b>Tolerancia o merma:</b>
+            <span t-out="doc.tolerance" />
         </p>
         <p t-if="doc.note" class="mb-1">
-            <b>Observaciones:</b> <span t-field="doc.note" />
+            <b>Observaciones:</b>
+            <span t-field="doc.note" />
         </p>
     </template>
 
@@ -276,39 +279,39 @@
                                         style="max-height: 50px; max-width: 200px"
                                         alt="Logo"
                                     />
-                                    <div style="font-size: 14px"><b
-                                            t-out="company.name"
-                                        /></div>
+                                    <div style="font-size: 14px">
+                                        <b t-out="company.name" />
+                                    </div>
                                     <div
                                         t-out="doc._format_address(company.partner_id)"
                                     />
                                     <div t-if="company.phone">Tel.: <span
-                                            t-out="company.phone"
-                                        /></div>
+                                        t-out="company.phone"
+                                    /></div>
                                 </td>
                                 <td
                                     style="border-left: 1px solid #000; text-align: center"
                                 >
-                                    <div><b>Timbrado Nº <span
-                                                t-out="auth.name"
-                                            /></b></div>
+                                    <div>
+                                        <b>Timbrado Nº <span t-out="auth.name" /></b>
+                                    </div>
                                     <div>Fecha de inicio de vigencia: <span
-                                            t-field="auth.date_from"
-                                            t-options="{'format': 'dd/MM/yyyy'}"
-                                        /></div>
+                                        t-field="auth.date_from"
+                                        t-options="{'format': 'dd/MM/yyyy'}"
+                                    /></div>
                                     <div>Válido hasta: <span
-                                            t-field="auth.date_to"
-                                            t-options="{'format': 'MM/yyyy'}"
-                                        /></div>
+                                        t-field="auth.date_to"
+                                        t-options="{'format': 'MM/yyyy'}"
+                                    /></div>
                                     <div>RUC: <span
-                                            t-out="company.partner_id.vat"
-                                        /></div>
-                                    <div
-                                        style="font-size: 15px"
-                                    ><b>NOTA DE REMISIÓN</b></div>
-                                    <div style="font-size: 15px"><b
-                                            t-out="doc.name"
-                                        /></div>
+                                        t-out="company.partner_id.vat"
+                                    /></div>
+                                    <div style="font-size: 15px">
+                                        <b>NOTA DE REMISIÓN</b>
+                                    </div>
+                                    <div style="font-size: 15px">
+                                        <b t-out="doc.name" />
+                                    </div>
                                 </td>
                             </tr>
                         </table>
@@ -322,7 +325,9 @@
                         </t>
                         <t t-call="l10n_py_stock.remission_notes" />
                         <t t-call="l10n_py_stock.remission_signature" />
-                        <div style="text-align: right"><b t-out="copy_name" /></div>
+                        <div style="text-align: right">
+                            <b t-out="copy_name" />
+                        </div>
                     </div>
                 </t>
             </t>
@@ -335,10 +340,7 @@
             <t t-foreach="docs" t-as="doc">
                 <t t-set="picking_type" t-value="doc.picking_type_id" />
                 <t t-set="sheets" t-value="doc._get_sheets()" />
-                <t
-                    t-foreach="range(picking_type.l10n_py_remission_copies)"
-                    t-as="copy"
-                >
+                <t t-foreach="range(picking_type.l10n_py_remission_copies)" t-as="copy">
                     <t t-foreach="sheets" t-as="rows">
                         <div
                             class="article o_py_nr"
@@ -361,8 +363,8 @@
                                 <t t-call="l10n_py_stock.remission_notes" />
                             </t>
                             <p t-if="len(sheets) &gt; 1">Hoja <t
-                                    t-out="rows_index + 1"
-                                /> de <t t-out="len(sheets)" /></p>
+                                t-out="rows_index + 1"
+                            /> de <t t-out="len(sheets)" /></p>
                         </div>
                     </t>
                 </t>

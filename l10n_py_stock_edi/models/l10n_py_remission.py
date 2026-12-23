@@ -4,7 +4,7 @@ import logging
 import re
 from datetime import timedelta
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from odoo.addons.l10n_py_edi_base.services.qr_generator import QRGenerator
@@ -111,15 +111,17 @@ class Remission(models.Model):
     def _edi_location_errors(self, partner, label):
         errors = []
         if partner.country_id and partner.country_id.code != "PY":
-            return [_("%s: SIFEN solo admite direcciones de Paraguay.", label)]
+            return [self.env._("%s: SIFEN solo admite direcciones de Paraguay.", label)]
         if partner.city and not partner.city_id:
-            errors.append(_("%s: elija la ciudad del catálogo.", label))
+            errors.append(self.env._("%s: elija la ciudad del catálogo.", label))
         elif partner.city_id and not partner.city_id.l10n_py_code:
             errors.append(
-                _("%s: la ciudad no tiene código SET, cárguelo en la ciudad.", label)
+                self.env._(
+                    "%s: la ciudad no tiene código SET, cárguelo en la ciudad.", label
+                )
             )
         if partner.state_id and not partner.state_id.l10n_py_code:
-            errors.append(_("%s: el departamento no tiene código SET.", label))
+            errors.append(self.env._("%s: el departamento no tiene código SET.", label))
         return errors
 
     def _edi_person_errors(self, partner, label):
@@ -129,10 +131,10 @@ class Remission(models.Model):
                 partner.l10n_py_doc_type in (False, "5")
                 or not partner.l10n_py_doc_number
             ):
-                return [_("%s: complete tipo y número de documento.", label)]
+                return [self.env._("%s: complete tipo y número de documento.", label)]
         elif not partner.l10n_py_ruc:
             return [
-                _(
+                self.env._(
                     "%s: cargue el RUC, o márquelo como no contribuyente con su "
                     "documento de identidad.",
                     label,
@@ -147,25 +149,33 @@ class Remission(models.Model):
         company = self.company_id
         company_partner = company.partner_id
         if not self._edi_get_connector():
-            errors.append(_("Configure el conector de facturación electrónica."))
+            errors.append(
+                self.env._("Configure el conector de facturación electrónica.")
+            )
         if not company.sudo().l10n_py_ruc:
-            errors.append(_("La empresa no tiene RUC."))
+            errors.append(self.env._("La empresa no tiene RUC."))
         if not company_partner.city_id.l10n_py_code:
-            errors.append(_("La ciudad de la empresa no tiene código SET."))
+            errors.append(self.env._("La ciudad de la empresa no tiene código SET."))
         if self.partner_id != company_partner:
-            errors += self._edi_person_errors(self.partner_id, _("Destinatario"))
+            errors += self._edi_person_errors(
+                self.partner_id, self.env._("Destinatario")
+            )
         if len(self.partner_id.name or "") < 4:
-            errors.append(_("El nombre del destinatario lleva al menos 4 letras."))
+            errors.append(
+                self.env._("El nombre del destinatario lleva al menos 4 letras.")
+            )
         if self.motive == "7" and self.partner_id != company_partner:
             if self.partner_id.l10n_py_ruc != company.sudo().l10n_py_ruc:
                 errors.append(
-                    _("Entre locales, el destinatario debe ser la propia empresa.")
+                    self.env._(
+                        "Entre locales, el destinatario debe ser la propia empresa."
+                    )
                 )
         errors += self._edi_location_errors(
-            self.departure_partner_id, _("Punto de partida")
+            self.departure_partner_id, self.env._("Punto de partida")
         )
         errors += self._edi_location_errors(
-            self.delivery_partner_id, _("Punto de llegada")
+            self.delivery_partner_id, self.env._("Punto de llegada")
         )
         return errors + self._edi_transport_errors() + self._edi_invoice_errors()
 
@@ -173,24 +183,30 @@ class Remission(models.Model):
         errors = []
         carrier = self._get_carrier()
         if self.transport_type == "2" and carrier:
-            errors += self._edi_person_errors(carrier, _("Transportista"))
+            errors += self._edi_person_errors(carrier, self.env._("Transportista"))
         for partner, label in (
-            (carrier, _("transportista")),
-            (self.driver_id, _("chofer")),
+            (carrier, self.env._("transportista")),
+            (self.driver_id, self.env._("chofer")),
         ):
             if partner and not 4 <= len(partner.name or "") <= 60:
                 errors.append(
-                    _("El nombre del %s debe tener entre 4 y 60 letras.", label)
+                    self.env._(
+                        "El nombre del %s debe tener entre 4 y 60 letras.", label
+                    )
                 )
         if len(self._format_address(carrier)) > 150:
-            errors.append(_("La dirección del transportista supera las 150 letras."))
+            errors.append(
+                self.env._("La dirección del transportista supera las 150 letras.")
+            )
         driver_number = self._edi_document_number(self.driver_id)
         if self.driver_id and not re.fullmatch(r"[0-9A-Za-z-]{1,20}", driver_number):
-            errors.append(_("El documento del chofer no es válido."))
+            errors.append(self.env._("El documento del chofer no es válido."))
         if self.motive == "5" and len(self.import_clearance_number or "") != 16:
-            errors.append(_("El despacho de importación debe tener 16 caracteres."))
+            errors.append(
+                self.env._("El despacho de importación debe tener 16 caracteres.")
+            )
         if self.transport_mode == "3" and len(self.flight_number or "") != 6:
-            errors.append(_("Indique el número de vuelo (6 caracteres)."))
+            errors.append(self.env._("Indique el número de vuelo (6 caracteres)."))
         return errors
 
     def _edi_invoice_errors(self):
@@ -200,14 +216,16 @@ class Remission(models.Model):
             estimated = self.estimated_invoice_date
             if not estimated:
                 errors.append(
-                    _(
+                    self.env._(
                         "La factura no está aprobada por SIFEN: envíela antes o "
                         "indique la fecha estimada de facturación."
                     )
                 )
             elif (estimated.year, estimated.month) > (today.year, today.month):
                 errors.append(
-                    _("La fecha estimada de facturación no puede pasar de este mes.")
+                    self.env._(
+                        "La fecha estimada de facturación no puede pasar de este mes."
+                    )
                 )
         return errors
 
@@ -506,7 +524,9 @@ class Remission(models.Model):
         Move = self.env["account.move"].sudo()
         connector = self._edi_get_connector()
         if not connector:
-            raise UserError(_("Configure el conector de facturación electrónica."))
+            raise UserError(
+                self.env._("Configure el conector de facturación electrónica.")
+            )
         payload = remission._edi_payload()
         remission.write({"l10n_py_edi_status": "sent", "l10n_py_edi_batch_id": False})
         # Un envío interrumpido queda "enviada" y se resuelve consultando
@@ -553,7 +573,7 @@ class Remission(models.Model):
             )
         self.write(vals)
         if status == "rejected":
-            self.message_post(body=_("Rechazada por SIFEN: %s", errors or "-"))
+            self.message_post(body=self.env._("Rechazada por SIFEN: %s", errors or "-"))
 
     def action_edi_send(self):
         self.ensure_one()
@@ -563,7 +583,9 @@ class Remission(models.Model):
         """Rechazada: vuelve a borrador con su número para corregirla."""
         self.ensure_one()
         if self.state != "issued" or self.l10n_py_edi_status != "rejected":
-            raise UserError(_("Solo se corrigen notas de remisión rechazadas."))
+            raise UserError(
+                self.env._("Solo se corrigen notas de remisión rechazadas.")
+            )
         self.sudo().write({"state": "draft", "goods": False})
 
     def action_edi_check_status(self):
@@ -674,12 +696,14 @@ class Remission(models.Model):
         self.ensure_one()
         if self.l10n_py_edi_status not in APPROVED:
             raise UserError(
-                _("SIFEN solo cancela notas de remisión aprobadas: envíela antes.")
+                self.env._(
+                    "SIFEN solo cancela notas de remisión aprobadas: envíela antes."
+                )
             )
         deadline = self._edi_cancel_deadline()
         if fields.Datetime.now() > deadline:
             raise UserError(
-                _(
+                self.env._(
                     "El plazo para cancelar venció el %s (168 horas desde la "
                     "aprobación).",
                     (deadline - timedelta(hours=3)).strftime("%d/%m/%Y %H:%M"),
@@ -708,7 +732,7 @@ class Remission(models.Model):
         event.action_send()
         if event.state in ("rejected", "error"):
             raise UserError(
-                _(
+                self.env._(
                     "SIFEN no aceptó la cancelación:\n%s",
                     event.errors or event.response_message,
                 )
@@ -725,7 +749,7 @@ class Remission(models.Model):
         if state == "accepted":
             self.write({"state": "cancelled", "l10n_py_edi_status": "cancelled"})
             self.message_post(
-                body=_("Cancelada en SIFEN: %s", self.cancel_reason or "-")
+                body=self.env._("Cancelada en SIFEN: %s", self.cancel_reason or "-")
             )
         elif state == "sent":
             self.l10n_py_edi_status = "to_cancel"
@@ -733,7 +757,7 @@ class Remission(models.Model):
             self.write(
                 {
                     "l10n_py_edi_status": "accepted",
-                    "l10n_py_edi_message": _(
+                    "l10n_py_edi_message": self.env._(
                         "SIFEN no confirmó la cancelación: sigue aprobada."
                     ),
                     "cancel_reason": False,
@@ -757,7 +781,9 @@ class Remission(models.Model):
         self.ensure_one()
         if self.mode == "electronic" and not self._edi_can_print():
             raise UserError(
-                _("El KuDE se imprime cuando el documento está firmado y no rechazado.")
+                self.env._(
+                    "El KuDE se imprime con el documento firmado y no rechazado."
+                )
             )
         return super().action_print()
 
@@ -786,7 +812,9 @@ class Remission(models.Model):
         """Correo al destinatario con el KuDE y el XML."""
         self.ensure_one()
         if self.l10n_py_edi_status not in APPROVED:
-            raise UserError(_("Envíe por correo una nota de remisión aprobada."))
+            raise UserError(
+                self.env._("Envíe por correo una nota de remisión aprobada.")
+            )
         report = self._get_report()
         pdf = report.sudo()._render_qweb_pdf(report.report_name, self.ids)[0]
         attachments = self.env["ir.attachment"].create(
@@ -817,8 +845,10 @@ class Remission(models.Model):
                 "default_res_ids": self.ids,
                 "default_composition_mode": "comment",
                 "default_partner_ids": self.partner_id.ids,
-                "default_subject": _("Nota de remisión electrónica %s", self.name),
-                "default_body": _(
+                "default_subject": self.env._(
+                    "Nota de remisión electrónica %s", self.name
+                ),
+                "default_body": self.env._(
                     "Adjuntamos la nota de remisión electrónica %(number)s de "
                     "%(company)s.",
                     number=self.name,
