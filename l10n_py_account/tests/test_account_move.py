@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from unittest.mock import patch
 
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import UserError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
@@ -491,13 +491,3 @@ class TestAccountMove(TransactionCase):
         """Campo l10n_py_authorization_id en el move"""
         invoice = self._create_invoice()
         self.assertEqual(invoice.l10n_py_authorization_id, self.authorization)
-
-    def test_supplier_timbrado_format(self):
-        """El timbrado del proveedor, si se carga, tiene 8 dígitos"""
-        bill = self.AccountMove.create(
-            {"move_type": "in_invoice", "l10n_py_supplier_timbrado": "12345678"}
-        )
-        self.assertEqual(bill.l10n_py_supplier_timbrado, "12345678")
-        for wrong in ("1234567", "1234567A"):
-            with self.assertRaises(ValidationError):
-                bill.l10n_py_supplier_timbrado = wrong

@@ -2,6 +2,7 @@
 from odoo import Command, fields
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.l10n_py_account.tests.common import get_supplier_timbrado
 
 
 class WithholdingCommon(AccountTestInvoicingCommon):
@@ -89,7 +90,9 @@ class WithholdingCommon(AccountTestInvoicingCommon):
                 "date": date,
                 "l10n_latam_document_type_id": document_type.id,
                 "l10n_latam_document_number": f"001-001-{cls.bill_count:07d}",
-                "l10n_py_supplier_timbrado": "12345678",
+                "l10n_py_supplier_timbrado_id": get_supplier_timbrado(
+                    cls.env, partner or cls.supplier, "12345678"
+                ).id,
                 "invoice_line_ids": [
                     Command.create(
                         {

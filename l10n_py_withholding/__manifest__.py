@@ -1,6 +1,6 @@
 {
     "name": "Paraguay - Withholding Taxes",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.1.0",
     "category": "Accounting/Localizations",
     "summary": "Retenciones de IVA, IRE e INR al pagar y comprobantes para Tesakã",
     "author": "KMEE, Odoo Community Association (OCA)",
