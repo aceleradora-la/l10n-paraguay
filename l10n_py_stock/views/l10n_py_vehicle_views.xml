@@ -54,7 +54,7 @@
 
     <menuitem
         id="menu_l10n_py_vehicle"
-        name="Vehículos de traslado"
+        name="Vehículos de traslado (Paraguay)"
         parent="stock.menu_stock_config_settings"
         action="action_l10n_py_vehicle"
         sequence="60"

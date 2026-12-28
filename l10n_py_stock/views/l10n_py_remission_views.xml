@@ -252,7 +252,7 @@
 
     <menuitem
         id="menu_l10n_py_remission"
-        name="Notas de remisión"
+        name="Notas de remisión (Paraguay)"
         parent="stock.menu_stock_warehouse_mgmt"
         action="action_l10n_py_remission"
         sequence="90"
