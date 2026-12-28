@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <!-- Se comparten entre compañías igual que el proveedor -->
+    <record id="l10n_py_supplier_timbrado_company_rule" model="ir.rule">
+        <field name="name">Timbrados de proveedores: multiempresa</field>
+        <field name="model_id" ref="model_l10n_py_supplier_timbrado" />
+        <field
+            name="domain_force"
+        >[('partner_id.company_id', 'in', company_ids + [False])]</field>
+    </record>
+</odoo>

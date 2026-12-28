@@ -19,6 +19,18 @@ def post_init_hook(env):
 
     Solo se ejecuta cuando el módulo se instala con datos de demostración.
     """
+    # Si el plan se cargó antes de instalar este módulo, la afectación se calculó
+    # por el porcentaje (0 % = exento) y el IVA de exportación es exonerado.
+    env["account.tax"].browse(
+        env["ir.model.data"]
+        .search(
+            [
+                ("model", "=", "account.tax"),
+                ("name", "=like", r"%\_py\_tax\_vat\_exonerado\_ventas"),
+            ]
+        )
+        .mapped("res_id")
+    ).exists().write({"l10n_py_iva_affectation": "2"})
     module = env["ir.module.module"].search([("name", "=", "l10n_py_account")], limit=1)
     if not module.demo:
         return

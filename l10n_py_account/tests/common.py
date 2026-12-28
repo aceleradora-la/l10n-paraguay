@@ -1,6 +1,8 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 """Helpers de test compartidos por los módulos l10n_py."""
 
+from odoo.tests import TransactionCase
+
 
 def ensure_tax_group(env, company=None):
     """Grupo de impuestos del país fiscal de ``company``.
@@ -19,3 +21,36 @@ def ensure_tax_group(env, company=None):
     return group or group_model.create(
         {"name": "IVA (tests)", "company_id": company.id}
     )
+
+
+def get_supplier_timbrado(env, partner, name, **vals):
+    """Timbrado ``name`` del proveedor; se crea la primera vez, sin vencer."""
+    timbrado_model = env["l10n_py.supplier.timbrado"]
+    partner = partner.commercial_partner_id
+    return timbrado_model.search(
+        [("name", "=", name), ("partner_id", "=", partner.id)]
+    ) or timbrado_model.create(
+        {
+            "name": name,
+            "partner_id": partner.id,
+            "medium": "printed",
+            "date_to": "2099-12-31",
+            **vals,
+        }
+    )
+
+
+class OtherCountriesCommon(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company_py, cls.company_br = cls.env["res.company"].create(
+            [
+                {
+                    "name": f"Compañía {code}",
+                    "country_id": cls.env.ref(f"base.{code}").id,
+                    "account_fiscal_country_id": cls.env.ref(f"base.{code}").id,
+                }
+                for code in ("py", "br")
+            ]
+        )

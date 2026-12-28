@@ -1,12 +1,10 @@
 # l10n_py_account/models/account_move.py
 
-import re
-
 from num2words import num2words
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import float_round
+from odoo.tools import float_round, format_date
 
 
 class AccountMove(models.Model):
@@ -53,11 +51,24 @@ class AccountMove(models.Model):
         help="Número completo de factura (formato: 001-001-0000001)",
     )
 
-    l10n_py_supplier_timbrado = fields.Char(
+    l10n_py_supplier_timbrado_id = fields.Many2one(
+        "l10n_py.supplier.timbrado",
         string="Timbrado del Proveedor",
-        size=8,
         copy=False,
-        help="Número de timbrado del comprobante recibido (8 dígitos)",
+        index="btree_not_null",
+        ondelete="restrict",
+        help="Timbrado del comprobante recibido. Se ofrecen los del proveedor "
+        "vigentes a la fecha de la factura.",
+    )
+    l10n_py_supplier_timbrado = fields.Char(
+        related="l10n_py_supplier_timbrado_id.name",
+        string="Número de Timbrado del Proveedor",
+        store=True,
+    )
+    l10n_py_timbrado_partner_id = fields.Many2one(
+        "res.partner",
+        string="Titular del Timbrado",
+        compute="_compute_l10n_py_timbrado_partner_id",
     )
 
     # ============== CAMPOS IVA BREAKDOWN (SIFEN) ==============
@@ -200,6 +211,28 @@ class AccountMove(models.Model):
         "El número de factura debe ser único por timbrado.",
     )
 
+    # ============== VIEWS ==============
+
+    @api.model
+    def _l10n_py_is_active(self):
+        """¿Hay alguna compañía paraguaya entre las seleccionadas?"""
+        return "PY" in self.env.companies.account_fiscal_country_id.mapped("code")
+
+    @api.model
+    def _get_view_cache_key(self, view_id=None, view_type="form", **options):
+        key = super()._get_view_cache_key(view_id, view_type, **options)
+        return key + (self._l10n_py_is_active(),)
+
+    @api.model
+    def _get_view(self, view_id=None, view_type="form", **options):
+        """En las listas no hay un registro del cual tomar el país: las columnas
+        paraguayas se ocultan si no hay ninguna compañía de Paraguay activa."""
+        arch, view = super()._get_view(view_id, view_type, **options)
+        if view_type == "list" and not self._l10n_py_is_active():
+            for node in arch.xpath("//field[starts-with(@name, 'l10n_py_')]"):
+                node.set("column_invisible", "1")
+        return arch, view
+
     # ============== ACTION METHODS ==============
 
     def _post(self, soft=True):
@@ -322,6 +355,18 @@ class AccountMove(models.Model):
                 )
             else:
                 move.l10n_py_full_invoice_number = False
+
+    @api.depends("commercial_partner_id", "l10n_latam_document_type_id", "company_id")
+    def _compute_l10n_py_timbrado_partner_id(self):
+        """El timbrado es del proveedor, salvo en la autofactura, que la emite la
+        propia compañía."""
+        self_invoice = self.env.ref("l10n_py_account.dc_py_af", False)
+        for move in self:
+            if self_invoice and move.l10n_latam_document_type_id == self_invoice:
+                partner = move.company_id.partner_id.commercial_partner_id
+            else:
+                partner = move.commercial_partner_id
+            move.l10n_py_timbrado_partner_id = partner
 
     def _l10n_py_round(self, amount):
         """Único punto de redondeo de importes SIFEN: la precisión de la moneda
@@ -529,7 +574,13 @@ class AccountMove(models.Model):
                     currency_code,
                     move.currency_id.currency_unit_label or "guaraníes",
                 )
-                amount_words = num2words(int(move.amount_total), lang="es")
+                decimals = move.currency_id.decimal_places
+                units, cents = divmod(
+                    round(move.amount_total * 10**decimals), 10**decimals
+                )
+                amount_words = num2words(units, lang="es")
+                if cents:
+                    amount_words += f" con {cents:0{decimals}d}/{10**decimals}"
                 move.l10n_py_amount_total_words = (
                     f"{amount_words} {currency_name}".capitalize()
                 )
@@ -555,14 +606,58 @@ class AccountMove(models.Model):
             if move.l10n_py_authorization_id:
                 move.l10n_py_authorization_id.check_validity()
 
-    @api.constrains("l10n_py_supplier_timbrado")
+    @api.constrains(
+        "l10n_py_supplier_timbrado_id",
+        "invoice_date",
+        "partner_id",
+        "l10n_latam_document_type_id",
+    )
     def _check_l10n_py_supplier_timbrado(self):
-        """Validar el formato del timbrado del comprobante recibido"""
+        """El timbrado debe ser del proveedor y estar vigente en la fecha de
+        emisión del comprobante, no en la de carga: una factura emitida en
+        término se puede registrar después."""
         for move in self:
-            timbrado = move.l10n_py_supplier_timbrado
-            if timbrado and not re.fullmatch(r"[0-9]{8}", timbrado):
+            timbrado = move.l10n_py_supplier_timbrado_id
+            if (
+                not timbrado
+                or move.state == "cancel"
+                or not move.is_purchase_document(include_receipts=True)
+            ):
+                continue
+            owner = move.l10n_py_timbrado_partner_id
+            if owner and timbrado.partner_id.commercial_partner_id != owner:
                 raise ValidationError(
-                    _("El timbrado del proveedor debe tener exactamente 8 dígitos.")
+                    self.env._(
+                        "El timbrado %(timbrado)s es de %(owner)s, no de %(partner)s.",
+                        timbrado=timbrado.name,
+                        owner=timbrado.partner_id.display_name,
+                        partner=owner.display_name,
+                    )
+                )
+            date = move.invoice_date
+            if not date:
+                continue
+            if timbrado.date_to and date > timbrado.date_to:
+                raise ValidationError(
+                    self.env._(
+                        "El timbrado %(timbrado)s de %(partner)s venció el "
+                        "%(date_to)s y la factura tiene fecha %(date)s.",
+                        timbrado=timbrado.name,
+                        partner=timbrado.partner_id.display_name,
+                        date_to=format_date(self.env, timbrado.date_to),
+                        date=format_date(self.env, date),
+                    )
+                )
+            if timbrado.date_from and date < timbrado.date_from:
+                raise ValidationError(
+                    self.env._(
+                        "El timbrado %(timbrado)s de %(partner)s rige desde el "
+                        "%(date_from)s y la factura tiene fecha %(date)s.",
+                        timbrado=timbrado.name,
+                        partner=timbrado.partner_id.display_name,
+                        date_from=format_date(self.env, timbrado.date_from),
+                        date=format_date(self.env, date),
+                    )
                 )
 
     # ============== ONCHANGE METHODS ==============
@@ -572,3 +667,14 @@ class AccountMove(models.Model):
         """Limpiar número al cambiar timbrado — se asigna en action_post"""
         if self.l10n_py_authorization_id:
             self.l10n_py_invoice_number = 0
+
+    @api.onchange("partner_id", "l10n_latam_document_type_id")
+    def _onchange_l10n_py_timbrado_partner(self):
+        """Quitar el timbrado si al cambiar el proveedor deja de corresponder"""
+        timbrado = self.l10n_py_supplier_timbrado_id
+        if (
+            timbrado
+            and timbrado.partner_id.commercial_partner_id
+            != self.l10n_py_timbrado_partner_id._origin
+        ):
+            self.l10n_py_supplier_timbrado_id = False

@@ -13,6 +13,262 @@ from odoo.exceptions import UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 
+# ISO 3166-1 alpha-2 -> alpha-3 (tabla completa) para cPaisRec de SIFEN
+_ALPHA2_TO_3 = {
+    "AD": "AND",
+    "AE": "ARE",
+    "AF": "AFG",
+    "AG": "ATG",
+    "AI": "AIA",
+    "AL": "ALB",
+    "AM": "ARM",
+    "AO": "AGO",
+    "AQ": "ATA",
+    "AR": "ARG",
+    "AS": "ASM",
+    "AT": "AUT",
+    "AU": "AUS",
+    "AW": "ABW",
+    "AX": "ALA",
+    "AZ": "AZE",
+    "BA": "BIH",
+    "BB": "BRB",
+    "BD": "BGD",
+    "BE": "BEL",
+    "BF": "BFA",
+    "BG": "BGR",
+    "BH": "BHR",
+    "BI": "BDI",
+    "BJ": "BEN",
+    "BL": "BLM",
+    "BM": "BMU",
+    "BN": "BRN",
+    "BO": "BOL",
+    "BQ": "BES",
+    "BR": "BRA",
+    "BS": "BHS",
+    "BT": "BTN",
+    "BV": "BVT",
+    "BW": "BWA",
+    "BY": "BLR",
+    "BZ": "BLZ",
+    "CA": "CAN",
+    "CC": "CCK",
+    "CD": "COD",
+    "CF": "CAF",
+    "CG": "COG",
+    "CH": "CHE",
+    "CI": "CIV",
+    "CK": "COK",
+    "CL": "CHL",
+    "CM": "CMR",
+    "CN": "CHN",
+    "CO": "COL",
+    "CR": "CRI",
+    "CU": "CUB",
+    "CV": "CPV",
+    "CW": "CUW",
+    "CX": "CXR",
+    "CY": "CYP",
+    "CZ": "CZE",
+    "DE": "DEU",
+    "DJ": "DJI",
+    "DK": "DNK",
+    "DM": "DMA",
+    "DO": "DOM",
+    "DZ": "DZA",
+    "EC": "ECU",
+    "EE": "EST",
+    "EG": "EGY",
+    "EH": "ESH",
+    "ER": "ERI",
+    "ES": "ESP",
+    "ET": "ETH",
+    "FI": "FIN",
+    "FJ": "FJI",
+    "FK": "FLK",
+    "FM": "FSM",
+    "FO": "FRO",
+    "FR": "FRA",
+    "GA": "GAB",
+    "GB": "GBR",
+    "GD": "GRD",
+    "GE": "GEO",
+    "GF": "GUF",
+    "GG": "GGY",
+    "GH": "GHA",
+    "GI": "GIB",
+    "GL": "GRL",
+    "GM": "GMB",
+    "GN": "GIN",
+    "GP": "GLP",
+    "GQ": "GNQ",
+    "GR": "GRC",
+    "GS": "SGS",
+    "GT": "GTM",
+    "GU": "GUM",
+    "GW": "GNB",
+    "GY": "GUY",
+    "HK": "HKG",
+    "HM": "HMD",
+    "HN": "HND",
+    "HR": "HRV",
+    "HT": "HTI",
+    "HU": "HUN",
+    "ID": "IDN",
+    "IE": "IRL",
+    "IL": "ISR",
+    "IM": "IMN",
+    "IN": "IND",
+    "IO": "IOT",
+    "IQ": "IRQ",
+    "IR": "IRN",
+    "IS": "ISL",
+    "IT": "ITA",
+    "JE": "JEY",
+    "JM": "JAM",
+    "JO": "JOR",
+    "JP": "JPN",
+    "KE": "KEN",
+    "KG": "KGZ",
+    "KH": "KHM",
+    "KI": "KIR",
+    "KM": "COM",
+    "KN": "KNA",
+    "KP": "PRK",
+    "KR": "KOR",
+    "KW": "KWT",
+    "KY": "CYM",
+    "KZ": "KAZ",
+    "LA": "LAO",
+    "LB": "LBN",
+    "LC": "LCA",
+    "LI": "LIE",
+    "LK": "LKA",
+    "LR": "LBR",
+    "LS": "LSO",
+    "LT": "LTU",
+    "LU": "LUX",
+    "LV": "LVA",
+    "LY": "LBY",
+    "MA": "MAR",
+    "MC": "MCO",
+    "MD": "MDA",
+    "ME": "MNE",
+    "MF": "MAF",
+    "MG": "MDG",
+    "MH": "MHL",
+    "MK": "MKD",
+    "ML": "MLI",
+    "MM": "MMR",
+    "MN": "MNG",
+    "MO": "MAC",
+    "MP": "MNP",
+    "MQ": "MTQ",
+    "MR": "MRT",
+    "MS": "MSR",
+    "MT": "MLT",
+    "MU": "MUS",
+    "MV": "MDV",
+    "MW": "MWI",
+    "MX": "MEX",
+    "MY": "MYS",
+    "MZ": "MOZ",
+    "NA": "NAM",
+    "NC": "NCL",
+    "NE": "NER",
+    "NF": "NFK",
+    "NG": "NGA",
+    "NI": "NIC",
+    "NL": "NLD",
+    "NO": "NOR",
+    "NP": "NPL",
+    "NR": "NRU",
+    "NU": "NIU",
+    "NZ": "NZL",
+    "OM": "OMN",
+    "PA": "PAN",
+    "PE": "PER",
+    "PF": "PYF",
+    "PG": "PNG",
+    "PH": "PHL",
+    "PK": "PAK",
+    "PL": "POL",
+    "PM": "SPM",
+    "PN": "PCN",
+    "PR": "PRI",
+    "PS": "PSE",
+    "PT": "PRT",
+    "PW": "PLW",
+    "PY": "PRY",
+    "QA": "QAT",
+    "RE": "REU",
+    "RO": "ROU",
+    "RS": "SRB",
+    "RU": "RUS",
+    "RW": "RWA",
+    "SA": "SAU",
+    "SB": "SLB",
+    "SC": "SYC",
+    "SD": "SDN",
+    "SE": "SWE",
+    "SG": "SGP",
+    "SH": "SHN",
+    "SI": "SVN",
+    "SJ": "SJM",
+    "SK": "SVK",
+    "SL": "SLE",
+    "SM": "SMR",
+    "SN": "SEN",
+    "SO": "SOM",
+    "SR": "SUR",
+    "SS": "SSD",
+    "ST": "STP",
+    "SV": "SLV",
+    "SX": "SXM",
+    "SY": "SYR",
+    "SZ": "SWZ",
+    "TC": "TCA",
+    "TD": "TCD",
+    "TF": "ATF",
+    "TG": "TGO",
+    "TH": "THA",
+    "TJ": "TJK",
+    "TK": "TKL",
+    "TL": "TLS",
+    "TM": "TKM",
+    "TN": "TUN",
+    "TO": "TON",
+    "TR": "TUR",
+    "TT": "TTO",
+    "TV": "TUV",
+    "TW": "TWN",
+    "TZ": "TZA",
+    "UA": "UKR",
+    "UG": "UGA",
+    "UM": "UMI",
+    "US": "USA",
+    "UY": "URY",
+    "UZ": "UZB",
+    "VA": "VAT",
+    "VC": "VCT",
+    "VE": "VEN",
+    "VG": "VGB",
+    "VI": "VIR",
+    "VN": "VNM",
+    "VU": "VUT",
+    "WF": "WLF",
+    "WS": "WSM",
+    "YE": "YEM",
+    "YT": "MYT",
+    "ZA": "ZAF",
+    "ZM": "ZMB",
+    "ZW": "ZWE",
+}
+
+# l10n_py_doc_type / iTipIDRec: innominado
+_DOC_TYPE_INNOMINADO = "5"
+
 
 class AccountMove(models.Model):
     _inherit = "account.move"
@@ -350,6 +606,33 @@ class AccountMove(models.Model):
         help="Plazo máximo para transmitir el DTE (72 horas desde emisión)",
     )
 
+    # ============== VIEWS ==============
+
+    @api.model
+    def get_views(self, views, options=None):
+        """Quita del menú Acciones los asistentes de SIFEN si no hay ninguna
+        compañía de Paraguay activa."""
+        res = super().get_views(views, options)
+        if self._l10n_py_is_active():
+            return res
+        sifen_action_ids = {
+            self.env.ref(f"l10n_py_edi_base.{name}").id
+            for name in (
+                "action_l10n_py_edi_cancel_wizard",
+                "action_l10n_py_edi_event_wizard",
+                "action_l10n_py_edi_contingency_wizard",
+            )
+        }
+        for view in res["views"].values():
+            toolbar = view.get("toolbar", {})
+            if "action" in toolbar:
+                toolbar["action"] = [
+                    action
+                    for action in toolbar["action"]
+                    if action["id"] not in sifen_action_ids
+                ]
+        return res
+
     # ============== LIFECYCLE METHODS ==============
 
     def _post(self, soft=True):
@@ -586,33 +869,6 @@ class AccountMove(models.Model):
         """Convert res.country (ISO alpha-2) to ISO alpha-3 for SIFEN PaisType."""
         if not country or not country.code:
             return "PRY"
-        # Common countries for Paraguay trade; full table at ISO 3166-1
-        _ALPHA2_TO_3 = {
-            "PY": "PRY",
-            "AR": "ARG",
-            "BR": "BRA",
-            "UY": "URY",
-            "BO": "BOL",
-            "CL": "CHL",
-            "PE": "PER",
-            "US": "USA",
-            "CO": "COL",
-            "EC": "ECU",
-            "VE": "VEN",
-            "MX": "MEX",
-            "ES": "ESP",
-            "DE": "DEU",
-            "CN": "CHN",
-            "JP": "JPN",
-            "KR": "KOR",
-            "TW": "TWN",
-            "IN": "IND",
-            "GB": "GBR",
-            "FR": "FRA",
-            "IT": "ITA",
-            "PT": "PRT",
-            "CA": "CAN",
-        }
         return _ALPHA2_TO_3.get(country.code, country.code)
 
     def _prepare_edi_document_data(self):
@@ -793,7 +1049,7 @@ class AccountMove(models.Model):
             "tipoContribuyente": "2" if partner.is_company else "1",
             "razonSocial": partner.name,
             "nombreFantasia": partner.l10n_py_fantasy_name or partner.name,
-            "direccion": partner.street or "N/A",
+            "direccion": partner.street or "",
             "numeroCasa": (
                 partner.street_number if hasattr(partner, "street_number") else "0"
             )
@@ -872,35 +1128,28 @@ class AccountMove(models.Model):
         }
 
         if self.invoice_payment_term_id:
-            # Es crédito
-            term_lines = self.invoice_payment_term_id.line_ids
-            installments = len(term_lines) > 1
+            # Es crédito. Vencimientos e importes salen de los apuntes de plazo
+            # que ya calculó Odoo: respetan cuotas desiguales, fin de mes, etc.
+            term_lines = self.line_ids.filtered(
+                lambda line: line.display_type == "payment_term" and line.date_maturity
+            ).sorted("date_maturity")
+            invoice_date = self.invoice_date or self.date or fields.Date.today()
+            first_due = term_lines[:1].date_maturity or invoice_date
             payment_condition["credito"] = {
                 # 1: Plazo (un vencimiento), 2: Cuotas (varios)
-                "tipo": 2 if installments else 1,
-                "plazo": (f"{term_lines[0].nb_days} días" if term_lines else "0 días"),
+                "tipo": 2 if len(term_lines) > 1 else 1,
+                "plazo": f"{max((first_due - invoice_date).days, 0)} días",
                 "cuotas": len(term_lines),
+                "infoCuotas": [
+                    {
+                        "moneda": self.currency_id.name,
+                        # en la moneda de la factura, no en la de la compañía
+                        "monto": self._l10n_py_round(abs(line.amount_currency)),
+                        "vencimiento": line.date_maturity.strftime("%Y-%m-%d"),
+                    }
+                    for line in term_lines
+                ],
             }
-
-            # Cuotas: importes en la precisión de la moneda; la última
-            # absorbe la diferencia de redondeo.
-            cuotas = []
-            if self.invoice_date and term_lines:
-                share = self._l10n_py_round(self.amount_total / len(term_lines))
-                remaining = self.amount_total
-                for index, line in enumerate(term_lines, start=1):
-                    due_date = self.invoice_date + relativedelta(days=line.nb_days)
-                    amount = remaining if index == len(term_lines) else share
-                    remaining -= amount
-                    cuotas.append(
-                        {
-                            "moneda": self.currency_id.name,
-                            "monto": self._l10n_py_round(amount),
-                            "vencimiento": due_date.strftime("%Y-%m-%d"),
-                        }
-                    )
-
-            payment_condition["credito"]["infoCuotas"] = cuotas
         else:
             # Es contado
             payment_condition["entregas"] = [
@@ -932,6 +1181,8 @@ class AccountMove(models.Model):
             item = {
                 "codigo": (
                     line.product_id.default_code or f"PROD-{line.product_id.id}"
+                    if line.product_id
+                    else f"SERV-{line.id}"  # línea libre, sin producto
                 ),
                 # Odoo antepone "[CÓDIGO] " al nombre de línea y permite saltos
                 # de línea; el SET valida un patrón en dDesProSer, así que se
@@ -1391,7 +1642,7 @@ class AccountMove(models.Model):
         if (
             partner.l10n_py_taxpayer_type == "2"
             and not partner.l10n_py_doc_number
-            and partner.l10n_py_doc_type != "5"  # 5 = innominado (dNumIDRec = 0)
+            and partner.l10n_py_doc_type != _DOC_TYPE_INNOMINADO  # dNumIDRec = 0
         ):
             errors.append(
                 _(
@@ -1400,8 +1651,16 @@ class AccountMove(models.Model):
                 )
             )
 
-        if not partner.street:
-            errors.append(_("La dirección del cliente es obligatoria"))
+        # dDirRec (D213): obligatoria en remisión y con receptor del exterior
+        is_foreign = partner.country_id and partner.country_id.code != "PY"
+        is_nre = self.l10n_latam_document_type_id.code == "7"
+        if (is_foreign or is_nre) and not partner.street:
+            errors.append(
+                _(
+                    "La dirección del cliente es obligatoria en notas de remisión "
+                    "y para clientes del exterior"
+                )
+            )
 
         # Validar datos del diario
         journal = self.journal_id
@@ -1418,11 +1677,11 @@ class AccountMove(models.Model):
         for line in self.invoice_line_ids.filtered(
             lambda line: line.display_type not in ("line_section", "line_note")
         ):
-            if hasattr(line.product_id, "l10n_py_ncm_code"):
-                if not line.product_id.l10n_py_ncm_code:
-                    errors.append(
-                        _("El producto %s no tiene código NCM") % line.product_id.name
-                    )
+            # dNCM es opcional en SIFEN: una línea sin producto no lo lleva
+            if line.product_id and not line.product_id.l10n_py_ncm_code:
+                errors.append(
+                    _("El producto %s no tiene código NCM") % line.product_id.name
+                )
 
         # Validar requisitos por tipo de documento (F03-F07)
         errors.extend(self._validate_edi_document_type())
@@ -1431,7 +1690,10 @@ class AccountMove(models.Model):
         # Validar nominación obligatoria (> Gs. 7.000.000)
         _NOMINACION_THRESHOLD = 7000000
         if self.l10n_py_amount_total_pyg > _NOMINACION_THRESHOLD:
-            if partner.l10n_py_taxpayer_type == "2" and not partner.l10n_py_doc_number:
+            if partner.l10n_py_taxpayer_type == "2" and (
+                partner.l10n_py_doc_type == _DOC_TYPE_INNOMINADO
+                or not partner.l10n_py_doc_number
+            ):
                 errors.append(
                     _(
                         "Facturas superiores a Gs. 7.000.000 no pueden "

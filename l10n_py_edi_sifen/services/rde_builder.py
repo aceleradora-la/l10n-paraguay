@@ -391,7 +391,7 @@ class RDeBuilder:
             dDesPaisRe=cliente.get("paisDescripcion", "Paraguay"),
             dNomRec=cliente.get("razonSocial", ""),
             dNomFanRec=cliente.get("nombreFantasia", ""),
-            dDirRec=cliente.get("direccion", ""),
+            dDirRec=cliente.get("direccion") or None,
         )
         # Con dirección, el número de casa es obligatorio (D218)
         if rec.dDirRec:

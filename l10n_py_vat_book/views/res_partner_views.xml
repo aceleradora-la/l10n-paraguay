@@ -6,7 +6,11 @@
         <field name="inherit_id" ref="base.view_partner_form" />
         <field name="arch" type="xml">
             <xpath expr="//page[@name='sales_purchases']" position="inside">
-                <group name="l10n_py_rg90" string="Registro de comprobantes (RG 90)">
+                <group
+                    name="l10n_py_rg90"
+                    string="Registro de comprobantes (RG 90)"
+                    invisible="'PY' not in fiscal_country_codes"
+                >
                     <field name="l10n_py_rg90_id_type" />
                 </group>
             </xpath>

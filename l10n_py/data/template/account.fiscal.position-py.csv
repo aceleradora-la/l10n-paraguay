@@ -8,3 +8,4 @@
 "py_fiscal_position_compras_exentas","Compras - Exentas","base.py"
 "py_fiscal_position_compras_supermercado","Compras - Supermercado","base.py"
 "py_fiscal_position_ventas_exentas","Ventas - Exentas","base.py"
+"py_fiscal_position_ventas_exportacion","Ventas - Exportación",""
