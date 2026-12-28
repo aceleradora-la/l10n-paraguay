@@ -200,6 +200,28 @@ class AccountMove(models.Model):
         "El número de factura debe ser único por timbrado.",
     )
 
+    # ============== VIEWS ==============
+
+    @api.model
+    def _l10n_py_is_active(self):
+        """¿Hay alguna compañía paraguaya entre las seleccionadas?"""
+        return "PY" in self.env.companies.account_fiscal_country_id.mapped("code")
+
+    @api.model
+    def _get_view_cache_key(self, view_id=None, view_type="form", **options):
+        key = super()._get_view_cache_key(view_id, view_type, **options)
+        return key + (self._l10n_py_is_active(),)
+
+    @api.model
+    def _get_view(self, view_id=None, view_type="form", **options):
+        """En las listas no hay un registro del cual tomar el país: las columnas
+        paraguayas se ocultan si no hay ninguna compañía de Paraguay activa."""
+        arch, view = super()._get_view(view_id, view_type, **options)
+        if view_type == "list" and not self._l10n_py_is_active():
+            for node in arch.xpath("//field[starts-with(@name, 'l10n_py_')]"):
+                node.set("column_invisible", "1")
+        return arch, view
+
     # ============== ACTION METHODS ==============
 
     def _post(self, soft=True):
