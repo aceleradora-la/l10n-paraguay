@@ -32,6 +32,8 @@ _SIFEN_NS = "http://ekuatia.set.gov.py/sifen/xsd"
 _UNAVAILABLE = ("0161", "0162")
 _CDC_DUPLICATED = "1001"
 _EVENT_DUPLICATED = "4003"
+# Nombre del emisor que exige el ambiente de pruebas (MT v150, D105)
+TEST_ISSUER_NAME = "DE generado en ambiente de prueba - sin valor comercial ni fiscal"
 
 
 class EDIConnector(models.Model):
@@ -833,7 +835,10 @@ class EDIConnector(models.Model):
             "ruc": company.l10n_py_ruc,
             "dv": company.l10n_py_dv,
             "tipoContribuyente": "2" if partner.is_company else "1",
-            "razonSocial": company.name,
+            # D105: el nombre real se rechaza en el ambiente de pruebas (1263)
+            "razonSocial": (
+                TEST_ISSUER_NAME if self.environment == "test" else company.name
+            ),
             "nombreFantasia": company.l10n_py_trade_name or company.name,
             "actividadesEconomicas": [
                 {"codigo": activity.code, "descripcion": activity.name}

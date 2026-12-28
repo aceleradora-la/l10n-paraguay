@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="paperformat_remission" model="report.paperformat">
+        <field name="name">Nota de remisión A4 (Paraguay)</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">8</field>
+        <field name="margin_bottom">8</field>
+        <field name="margin_left">8</field>
+        <field name="margin_right">8</field>
+        <field name="header_line" eval="False" />
+        <field name="header_spacing">0</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <record id="action_report_remission_autoprinted" model="ir.actions.report">
+        <field name="name">Nota de remisión (autoimpresor)</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_py_stock.report_remission_autoprinted</field>
+        <field name="report_file">l10n_py_stock.report_remission_autoprinted</field>
+        <field
+            name="print_report_name"
+        >'Nota de remisión %s' % object.name.replace('/', '-')</field>
+        <field name="paperformat_id" ref="paperformat_remission" />
+    </record>
+
+    <record id="action_report_remission_preprinted" model="ir.actions.report">
+        <field name="name">Nota de remisión (preimpresa)</field>
+        <field name="model">l10n_py.remission</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_py_stock.report_remission_preprinted</field>
+        <field name="report_file">l10n_py_stock.report_remission_preprinted</field>
+        <field
+            name="print_report_name"
+        >'Nota de remisión %s' % object.name.replace('/', '-')</field>
+        <field name="paperformat_id" ref="paperformat_remission" />
+    </record>
+
+    <template id="remission_style">
+        <style>
+            .o_py_nr { font-size: 11px; color: #000; line-height: 1.35; }
+            .o_py_nr table { width: 100%; border-collapse: collapse; }
+            .o_py_nr td, .o_py_nr th { padding: 2px 6px; vertical-align: top; }
+            .o_py_nr .o_box { border: 1px solid #000; margin-bottom: 5px; }
+            .o_py_nr .o_title { font-weight: bold; background: #eee; }
+            .o_py_nr .o_goods th { border-bottom: 1px solid #000; text-align: left; }
+            .o_py_nr .o_goods tr { page-break-inside: avoid; }
+            .o_py_nr .o_qty { width: 90px; text-align: right; }
+            .o_py_nr .o_uom { width: 90px; }
+        </style>
+    </template>
+
+    <!-- Datos que completa el emisor: los comparten las tres modalidades -->
+    <template id="remission_data">
+        <t t-set="invoices" t-value="doc.invoice_names" />
+        <t t-set="carrier" t-value="doc._get_carrier()" />
+        <table class="o_box">
+            <tr>
+                <td style="width: 50%">
+                    <b>Fecha de emisión:</b>
+                    <span
+                        t-out="doc.issue_date and doc._get_local_issue_date()"
+                        t-options="{'widget': 'date', 'format': 'dd/MM/yyyy'}"
+                    />
+                </td>
+                <td>
+                    <b>RUC / documento:</b>
+                    <span t-out="doc._get_document_number(doc.partner_id)" />
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <b>Destinatario:</b>
+                    <span t-out="doc.partner_id.name" />
+                </td>
+                <td>
+                    <b>Domicilio:</b>
+                    <span t-out="doc._format_address(doc.partner_id)" />
+                </td>
+            </tr>
+        </table>
+        <table class="o_box">
+            <tr class="o_title" t-if="not hide_titles">
+                <td colspan="2">DATOS DEL TRASLADO</td>
+            </tr>
+            <tr>
+                <td style="width: 50%">
+                    <b>Motivo:</b>
+                    <span t-out="doc._get_motive_label()" />
+                </td>
+                <td>
+                    <t t-if="invoices">
+                        <b>Factura:</b>
+                        <span t-out="invoices" />
+                    </t>
+                    <t t-elif="doc.estimated_invoice_date and doc.motive == '1'">
+                        <b>Factura a emitir, a más tardar el</b>
+                        <span
+                            t-field="doc.estimated_invoice_date"
+                            t-options="{'format': 'dd/MM/yyyy'}"
+                        />
+                    </t>
+                    <t t-elif="doc.motive == '5'">
+                        <b>Despacho de importación:</b>
+                        <span t-out="doc.import_clearance_number" />
+                    </t>
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <b>Inicio del traslado:</b>
+                    <span
+                        t-field="doc.date_start"
+                        t-options="{'format': 'dd/MM/yyyy'}"
+                    />
+                </td>
+                <td>
+                    <b>Fin estimado del traslado:</b>
+                    <span t-field="doc.date_end" t-options="{'format': 'dd/MM/yyyy'}" />
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <b>Punto de partida:</b>
+                    <span t-out="doc._format_address(doc.departure_partner_id)" />
+                </td>
+                <td>
+                    <b>Punto de llegada:</b>
+                    <span t-out="doc._format_address(doc.delivery_partner_id)" />
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <b>Kilómetros estimados:</b>
+                    <span t-out="doc.kilometers" />
+                </td>
+                <td>
+                    <b>Responsable de la emisión:</b>
+                    <span t-out="doc._get_selection_label('responsible')" />
+                </td>
+            </tr>
+        </table>
+        <table class="o_box">
+            <tr class="o_title" t-if="not hide_titles">
+                <td colspan="2">DATOS DEL TRANSPORTE</td>
+            </tr>
+            <tr>
+                <td style="width: 50%">
+                    <b>Transporte:</b>
+                    <span t-out="doc._get_selection_label('transport_type')" />,
+                    <span t-out="doc._get_selection_label('transport_mode')" />
+                </td>
+                <td>
+                    <b>Responsable del flete:</b>
+                    <span t-out="doc._get_selection_label('freight_payer')" />
+                </td>
+            </tr>
+            <tr t-foreach="doc.vehicle_ids" t-as="vehicle">
+                <td style="width: 50%">
+                    <b>Vehículo:</b>
+                    <span t-out="vehicle.vehicle_type" />
+                    <span t-out="vehicle.brand" />
+                </td>
+                <td>
+                    <b t-if="vehicle.identification_type == '2'">Matrícula:</b>
+                    <b t-else="">Nº de identificación:</b>
+                    <span t-out="vehicle.number" />
+                    <t t-if="vehicle_first and doc.flight_number">
+                        <b>Vuelo:</b>
+                        <span t-out="doc.flight_number" />
+                    </t>
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <b>Transportista:</b>
+                    <span t-out="carrier.name" />
+                </td>
+                <td>
+                    <b>RUC:</b>
+                    <span t-out="doc._get_document_number(carrier)" />
+                    <span t-out="doc._format_address(carrier)" />
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <b>Chofer:</b>
+                    <span t-out="doc.driver_id.name" />
+                </td>
+                <td>
+                    <b>Documento:</b>
+                    <span t-out="doc._get_document_number(doc.driver_id)" />
+                    <span t-out="doc._format_address(doc.driver_id)" />
+                </td>
+            </tr>
+            <tr t-if="doc.transport_type == '2' and doc.freight_amount">
+                <td>
+                    <b>Flete:</b>
+                    <span t-field="doc.freight_amount" />
+                    <b>IVA:</b>
+                    <span t-field="doc.freight_tax_amount" />
+                </td>
+                <td>
+                    <t t-if="doc.freight_invoice">
+                        <b>Factura del flete:</b>
+                        <span t-out="doc.freight_invoice" />
+                    </t>
+                </td>
+            </tr>
+        </table>
+    </template>
+
+    <template id="remission_goods">
+        <table class="o_box o_goods">
+            <thead t-if="not hide_titles">
+                <tr class="o_title">
+                    <th class="o_qty">Cantidad</th>
+                    <th class="o_uom">Unidad</th>
+                    <th>Descripción de la mercadería</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr t-foreach="rows" t-as="row">
+                    <td class="o_qty" t-out="row['quantity']" />
+                    <td class="o_uom" t-out="row['uom']" />
+                    <td t-out="row['name']" />
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="remission_notes">
+        <p t-if="doc._get_cargo_legends()" class="mb-1">
+            <b t-out="' - '.join(doc._get_cargo_legends())" />
+        </p>
+        <p t-if="doc.tolerance" class="mb-1">
+            <b>Tolerancia o merma:</b>
+            <span t-out="doc.tolerance" />
+        </p>
+        <p t-if="doc.note" class="mb-1">
+            <b>Observaciones:</b>
+            <span t-field="doc.note" />
+        </p>
+    </template>
+
+    <template id="remission_signature">
+        <table class="o_box" style="page-break-inside: avoid">
+            <tr class="o_title">
+                <td colspan="3">RECIBÍ CONFORME</td>
+            </tr>
+            <tr>
+                <td style="height: 45px; width: 34%">Firma:</td>
+                <td style="width: 38%">Nombre y documento:</td>
+                <td>Fecha:</td>
+            </tr>
+        </table>
+    </template>
+
+    <template id="report_remission_autoprinted">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="auth" t-value="doc.authorization_id" />
+                <t t-set="company" t-value="doc.company_id" />
+                <t t-foreach="doc._get_copies()" t-as="copy_name">
+                    <div
+                        class="article o_py_nr"
+                        t-att-data-oe-model="doc._name"
+                        t-att-data-oe-id="doc.id"
+                        t-attf-style="#{'' if copy_last and doc_last else 'page-break-after: always;'}"
+                    >
+                        <t t-call="l10n_py_stock.remission_style" />
+                        <table class="o_box">
+                            <tr>
+                                <td style="width: 58%">
+                                    <img
+                                        t-if="company.logo"
+                                        t-att-src="image_data_uri(company.logo)"
+                                        style="max-height: 50px; max-width: 200px"
+                                        alt="Logo"
+                                    />
+                                    <div style="font-size: 14px">
+                                        <b t-out="company.name" />
+                                    </div>
+                                    <div
+                                        t-out="doc._format_address(company.partner_id)"
+                                    />
+                                    <div t-if="company.phone">Tel.: <span
+                                        t-out="company.phone"
+                                    /></div>
+                                </td>
+                                <td
+                                    style="border-left: 1px solid #000; text-align: center"
+                                >
+                                    <div>
+                                        <b>Timbrado Nº <span t-out="auth.name" /></b>
+                                    </div>
+                                    <div>Fecha de inicio de vigencia: <span
+                                        t-field="auth.date_from"
+                                        t-options="{'format': 'dd/MM/yyyy'}"
+                                    /></div>
+                                    <div>Válido hasta: <span
+                                        t-field="auth.date_to"
+                                        t-options="{'format': 'MM/yyyy'}"
+                                    /></div>
+                                    <div>RUC: <span
+                                        t-out="company.partner_id.vat"
+                                    /></div>
+                                    <div style="font-size: 15px">
+                                        <b>NOTA DE REMISIÓN</b>
+                                    </div>
+                                    <div style="font-size: 15px">
+                                        <b t-out="doc.name" />
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+                        <div
+                            t-if="doc.state == 'cancelled'"
+                            style="text-align: center; font-size: 22px; font-weight: bold"
+                        >ANULADA</div>
+                        <t t-call="l10n_py_stock.remission_data" />
+                        <t t-call="l10n_py_stock.remission_goods">
+                            <t t-set="rows" t-value="doc._get_goods_rows()" />
+                        </t>
+                        <t t-call="l10n_py_stock.remission_notes" />
+                        <t t-call="l10n_py_stock.remission_signature" />
+                        <div style="text-align: right">
+                            <b t-out="copy_name" />
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- Sobre papel de imprenta: sin encabezado, timbrado, número ni firma -->
+    <template id="report_remission_preprinted">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="picking_type" t-value="doc.picking_type_id" />
+                <t t-set="sheets" t-value="doc._get_sheets()" />
+                <t t-foreach="range(picking_type.l10n_py_remission_copies)" t-as="copy">
+                    <t t-foreach="sheets" t-as="rows">
+                        <div
+                            class="article o_py_nr"
+                            t-att-data-oe-model="doc._name"
+                            t-att-data-oe-id="doc.id"
+                            t-attf-style="padding-top: #{picking_type.l10n_py_remission_top_margin}mm; #{'' if rows_last and copy_last and doc_last else 'page-break-after: always;'}"
+                        >
+                            <t t-call="l10n_py_stock.remission_style" />
+                            <style>
+                                .o_py_nr .o_box, .o_py_nr .o_box * { border: 0; }
+                                .o_py_nr .o_goods { table-layout: fixed; }
+                                .o_py_nr .o_goods td {
+                                    white-space: nowrap; overflow: hidden;
+                                }
+                            </style>
+                            <t t-set="hide_titles" t-value="True" />
+                            <t t-call="l10n_py_stock.remission_data" />
+                            <t t-call="l10n_py_stock.remission_goods" />
+                            <t t-if="rows_last">
+                                <t t-call="l10n_py_stock.remission_notes" />
+                            </t>
+                            <p t-if="len(sheets) &gt; 1">Hoja <t
+                                t-out="rows_index + 1"
+                            /> de <t t-out="len(sheets)" /></p>
+                        </div>
+                    </t>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

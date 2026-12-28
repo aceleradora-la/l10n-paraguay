@@ -1,0 +1,10 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_l10n_py_remission_stock_user,l10n_py.remission.stock.user,model_l10n_py_remission,stock.group_stock_user,1,1,1,1
+access_l10n_py_remission_account_user,l10n_py.remission.account.user,model_l10n_py_remission,account.group_account_invoice,1,0,0,0
+access_l10n_py_remission_account_readonly,l10n_py.remission.account.readonly,model_l10n_py_remission,account.group_account_readonly,1,0,0,0
+access_l10n_py_vehicle_stock_user,l10n_py.vehicle.stock.user,model_l10n_py_vehicle,stock.group_stock_user,1,1,1,0
+access_l10n_py_vehicle_stock_manager,l10n_py.vehicle.stock.manager,model_l10n_py_vehicle,stock.group_stock_manager,1,1,1,1
+access_l10n_py_vehicle_account_user,l10n_py.vehicle.account.user,model_l10n_py_vehicle,account.group_account_invoice,1,0,0,0
+access_l10n_py_vehicle_account_readonly,l10n_py.vehicle.account.readonly,model_l10n_py_vehicle,account.group_account_readonly,1,0,0,0
+access_l10n_py_remission_cancel,l10n_py.remission.cancel,model_l10n_py_remission_cancel,stock.group_stock_user,1,1,1,1
+access_account_authorization_stock_user,account.authorization.stock.user,l10n_py_account.model_account_authorization,stock.group_stock_user,1,0,0,0

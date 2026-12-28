@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_picking_type_form" model="ir.ui.view">
+        <field name="name">stock.picking.type.form.l10n_py_stock</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.view_picking_type_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='second']" position="after">
+                <group
+                    name="l10n_py_remission"
+                    string="Nota de remisión"
+                    invisible="country_code != 'PY'"
+                >
+                    <group>
+                        <field name="country_code" invisible="1" />
+                        <field name="l10n_py_remission_mode" />
+                        <field
+                            name="l10n_py_remission_authorization_id"
+                            invisible="not l10n_py_remission_mode"
+                            required="l10n_py_remission_mode"
+                            options="{'no_create': True}"
+                        />
+                        <field
+                            name="l10n_py_remission_vehicle_id"
+                            invisible="not l10n_py_remission_mode"
+                        />
+                    </group>
+                    <group invisible="l10n_py_remission_mode != 'preprinted'">
+                        <field name="l10n_py_remission_lines_per_sheet" />
+                        <field name="l10n_py_remission_top_margin" />
+                        <field name="l10n_py_remission_copies" />
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>
