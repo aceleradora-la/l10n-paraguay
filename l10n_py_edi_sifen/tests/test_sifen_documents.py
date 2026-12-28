@@ -227,6 +227,32 @@ class TestSifenDocuments(L10nPyEdiCommon):
         self.assertEqual(self._text(root, "dSubExe"), ["0"])
         self.assertEqual(self._text(root, "dTotGralOpe"), ["50000"])
 
+    def test_factura_minima_en_cuotas(self):
+        """Sin dirección ni producto y con cuotas desiguales, el XML es válido"""
+        self.partner_contribuyente.street = False
+        term = self.env["account.payment.term"].create(
+            {
+                "name": "30/70",
+                "line_ids": [
+                    (0, 0, {"value": "percent", "value_amount": 30, "nb_days": 30}),
+                    (0, 0, {"value": "percent", "value_amount": 70, "nb_days": 60}),
+                ],
+            }
+        )
+        move = self._create_invoice(post=False, invoice_payment_term_id=term.id)
+        move.invoice_line_ids.write({"product_id": False, "name": "Servicio libre"})
+        move.invoice_line_ids.price_unit = 110000
+        move.action_post()
+        root = self._signed_xml(move)
+        self.assertEqual(self._text(root, "dDirRec"), [])
+        self.assertEqual(self._text(root, "dNumCasRec"), [])
+        self.assertEqual(
+            self._text(root, "dCodInt"), [f"SERV-{move.invoice_line_ids.id}"]
+        )
+        self.assertEqual(
+            [float(amount) for amount in self._text(root, "dMonCuota")], [33000, 77000]
+        )
+
     def test_factura_usd(self):
         move = self._create_invoice(
             lines=[(self.product, 3, 33.33, self.tax_10)],

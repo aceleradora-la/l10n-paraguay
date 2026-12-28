@@ -443,6 +443,19 @@ class TestAccountMove(TransactionCase):
         )
         self.assertTrue(invoice.l10n_py_amount_total_words)
 
+    def test_total_in_words_keeps_cents(self):
+        """Los centavos de una factura en dólares también van en letras"""
+        for price, words in (
+            (1234.05, "con 05/100 dólares americanos"),
+            (0.29, "Cero con 29/100 dólares americanos"),
+            (500.0, "Quinientos dólares americanos"),
+        ):
+            invoice = self._create_invoice(
+                products_prices=[(self.product_exempt, self.tax_exempt, price)],
+                currency_id=self.env.ref("base.USD").id,
+            )
+            self.assertTrue(invoice.l10n_py_amount_total_words.endswith(words))
+
     def test_pyg_conversion(self):
         """F03/F023: Factura USD con tipo de cambio → total en PYG"""
         invoice = self._create_invoice(

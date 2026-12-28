@@ -25,6 +25,12 @@ XXX-XXX-NNNNNNN
 
 Example: `001-001-0000123`
 
+### Export Invoices
+
+Select the fiscal position **Ventas - Exportación** on the invoice (or on the
+customer) to replace the 10% and 5% VAT with the *Exonerado* tax. It is never
+applied automatically: a foreign customer who buys in Paraguay pays VAT.
+
 ## Managing Timbrados
 
 ### Checking Timbrado Status

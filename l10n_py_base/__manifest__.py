@@ -1,6 +1,6 @@
 {
     "name": "Paraguay - Base Localization",
-    "version": "19.0.1.4.1",
+    "version": "19.0.1.4.2",
     "category": "Localization",
     "summary": "Base localization data for Paraguay",
     "author": "KMEE, Odoo Community Association (OCA)",
