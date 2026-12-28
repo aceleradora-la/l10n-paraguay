@@ -194,7 +194,14 @@ class TestEdiResultContract(L10nPyEdiCommon):
 
     def test_constraints_accumulate_and_check_connector(self):
         move = self._create_invoice(partner=self.partner_no_contribuyente)
-        move.partner_id.write({"street": False, "l10n_py_doc_number": False})
+        # la dirección solo es obligatoria para clientes del exterior
+        move.partner_id.write(
+            {
+                "country_id": self.env.ref("base.br").id,
+                "street": False,
+                "l10n_py_doc_number": False,
+            }
+        )
         errors = move._l10n_py_check_edi_constraints()
         self.assertTrue(any("conector" in e for e in errors))
         self.assertTrue(any("documento" in e for e in errors))
