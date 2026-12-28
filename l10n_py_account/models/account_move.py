@@ -523,7 +523,13 @@ class AccountMove(models.Model):
                     currency_code,
                     move.currency_id.currency_unit_label or "guaraníes",
                 )
-                amount_words = num2words(int(move.amount_total), lang="es")
+                decimals = move.currency_id.decimal_places
+                units, cents = divmod(
+                    round(move.amount_total * 10**decimals), 10**decimals
+                )
+                amount_words = num2words(units, lang="es")
+                if cents:
+                    amount_words += f" con {cents:0{decimals}d}/{10**decimals}"
                 move.l10n_py_amount_total_words = (
                     f"{amount_words} {currency_name}".capitalize()
                 )
