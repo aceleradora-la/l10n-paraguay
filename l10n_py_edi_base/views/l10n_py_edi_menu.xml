@@ -5,7 +5,7 @@
          una app "Facturación" aparte. -->
     <menuitem
         id="menu_l10n_py_edi_root"
-        name="Facturación Electrónica"
+        name="Facturación Electrónica (Paraguay)"
         parent="account.menu_finance_receivables"
         sequence="120"
     />

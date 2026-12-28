@@ -10,11 +10,11 @@
             <xpath expr="//field[@name='l10n_latam_document_type_id']" position="after">
                 <field
                     name="l10n_py_authorization_id"
-                    invisible="move_type not in ['out_invoice', 'out_refund']"
+                    invisible="country_code != 'PY' or move_type not in ['out_invoice', 'out_refund']"
                 />
                 <field
                     name="l10n_py_full_invoice_number"
-                    invisible="move_type not in ['out_invoice', 'out_refund'] or not l10n_py_authorization_id"
+                    invisible="country_code != 'PY' or move_type not in ['out_invoice', 'out_refund'] or not l10n_py_authorization_id"
                     readonly="1"
                 />
                 <field
@@ -28,7 +28,7 @@
                 <page
                     string="Información Fiscal Paraguay"
                     name="l10n_py_fiscal"
-                    invisible="move_type not in ['out_invoice', 'out_refund']"
+                    invisible="country_code != 'PY' or move_type not in ['out_invoice', 'out_refund']"
                 >
                     <group>
                         <group string="Discriminación de IVA (SIFEN)">

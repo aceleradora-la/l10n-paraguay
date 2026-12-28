@@ -606,6 +606,33 @@ class AccountMove(models.Model):
         help="Plazo máximo para transmitir el DTE (72 horas desde emisión)",
     )
 
+    # ============== VIEWS ==============
+
+    @api.model
+    def get_views(self, views, options=None):
+        """Quita del menú Acciones los asistentes de SIFEN si no hay ninguna
+        compañía de Paraguay activa."""
+        res = super().get_views(views, options)
+        if self._l10n_py_is_active():
+            return res
+        sifen_action_ids = {
+            self.env.ref(f"l10n_py_edi_base.{name}").id
+            for name in (
+                "action_l10n_py_edi_cancel_wizard",
+                "action_l10n_py_edi_event_wizard",
+                "action_l10n_py_edi_contingency_wizard",
+            )
+        }
+        for view in res["views"].values():
+            toolbar = view.get("toolbar", {})
+            if "action" in toolbar:
+                toolbar["action"] = [
+                    action
+                    for action in toolbar["action"]
+                    if action["id"] not in sifen_action_ids
+                ]
+        return res
+
     # ============== LIFECYCLE METHODS ==============
 
     def _post(self, soft=True):
