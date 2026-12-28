@@ -14,3 +14,4 @@ from . import test_edi_events
 from . import test_fixture_replay
 from . import test_review_fixes
 from . import test_oca_improvements
+from . import test_menu
