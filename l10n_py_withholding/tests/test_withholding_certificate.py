@@ -157,7 +157,7 @@ class TestWithholdingCertificate(WithholdingCommon):
             certificate.action_export_tesaka()
 
     def test_export_requires_timbrado(self):
-        certificate = self._certificate(l10n_py_supplier_timbrado=False)
+        certificate = self._certificate(l10n_py_supplier_timbrado_id=False)
         with self.assertRaisesRegex(UserError, "timbrado"):
             certificate.action_export_tesaka()
 

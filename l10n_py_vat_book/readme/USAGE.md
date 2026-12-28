@@ -1,5 +1,6 @@
 En las facturas de proveedor, cargar el tipo de documento, el número, el timbrado y el
-medio de emisión. El medio se propone según el último comprobante del proveedor.
+medio de emisión. Con timbrado, el medio es el del timbrado; sin él, se propone según el
+último comprobante del proveedor.
 
 En **Contabilidad > Informes > Paraguay > Libros de IVA y RG 90**, elegir el mes y:
 

@@ -1,11 +1,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl).
 from odoo import fields, models
 
-DOCUMENT_MEDIUM = [
-    ("printed", "Impreso"),
-    ("electronic", "Electrónico (SIFEN)"),
-    ("virtual", "Virtual (Marangatu / Tesakã)"),
-]
+from odoo.addons.l10n_py_account.models.l10n_py_supplier_timbrado import DOCUMENT_MEDIUM
 
 
 class AccountAuthorization(models.Model):

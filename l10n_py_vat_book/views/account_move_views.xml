@@ -9,6 +9,7 @@
                 <field name="l10n_py_rg90_code" invisible="1" />
                 <field
                     name="l10n_py_supplier_medium"
+                    readonly="l10n_py_supplier_timbrado_id"
                     invisible="country_code != 'PY' or not l10n_latam_use_documents or move_type not in ('in_invoice', 'in_refund')"
                 />
                 <field

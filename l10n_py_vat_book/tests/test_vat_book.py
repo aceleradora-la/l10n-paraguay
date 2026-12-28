@@ -11,6 +11,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.l10n_py_account.tests.common import get_supplier_timbrado
 
 from ..wizard import l10n_py_vat_book_wizard as wizard_module
 
@@ -123,9 +124,12 @@ class TestVatBook(AccountTestInvoicingCommon):
         return move
 
     def _bill(self, lines, number="1-2-250", move_type="in_invoice", **vals):
+        partner = self.env["res.partner"].browse(vals.get("partner_id"))
         values = {
             "l10n_latam_document_number": number,
-            "l10n_py_supplier_timbrado": "44444444",
+            "l10n_py_supplier_timbrado_id": get_supplier_timbrado(
+                self.env, partner or self.supplier, "44444444"
+            ).id,
             "l10n_py_supplier_medium": "printed",
             **vals,
         }
@@ -305,6 +309,18 @@ class TestVatBook(AccountTestInvoicingCommon):
         self.assertFalse(wizard.issues)
         self.assertIn("2 comprobantes electrónicos o virtuales", wizard.summary)
 
+    def test_medium_comes_from_the_timbrado(self):
+        bill = self._bill(
+            [(1000, self.purchase_10)], post=False, l10n_py_supplier_medium=False
+        )
+        electronic = get_supplier_timbrado(
+            self.env, self.supplier, "66666666", medium="electronic", date_to=False
+        )
+        bill.l10n_py_supplier_timbrado_id = electronic
+        self.assertEqual(bill.l10n_py_supplier_medium, "electronic")
+        electronic.medium = "virtual"
+        self.assertEqual(bill.l10n_py_supplier_medium, "virtual")
+
     def test_total_only_and_import_clearance(self):
         self._bill(
             [(100000, self.purchase_10)],
@@ -315,7 +331,7 @@ class TestVatBook(AccountTestInvoicingCommon):
             [(100000, self.purchase_10)],
             number="26001IC04000123A",
             l10n_latam_document_type_id=self.env.ref("l10n_py_vat_book.dc_py_di").id,
-            l10n_py_supplier_timbrado=False,
+            l10n_py_supplier_timbrado_id=False,
         )
         _wizard, rows = self._export()
         by_code = {row[4]: row for row in rows}
@@ -327,7 +343,7 @@ class TestVatBook(AccountTestInvoicingCommon):
         self._bill(
             [(100000, self.purchase_10)],
             number="123",
-            l10n_py_supplier_timbrado=False,
+            l10n_py_supplier_timbrado_id=False,
             l10n_py_supplier_medium=False,
         )
         self._bill(

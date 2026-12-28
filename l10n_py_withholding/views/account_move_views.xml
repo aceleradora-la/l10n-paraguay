@@ -5,7 +5,7 @@
         <field name="model">account.move</field>
         <field name="inherit_id" ref="l10n_py_account.view_move_form_py" />
         <field name="arch" type="xml">
-            <field name="l10n_py_supplier_timbrado" position="after">
+            <field name="l10n_py_supplier_timbrado_id" position="after">
                 <field
                     name="l10n_py_iva_withholding_regime"
                     invisible="country_code != 'PY' or move_type != 'in_invoice'"

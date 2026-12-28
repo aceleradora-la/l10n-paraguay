@@ -6,3 +6,4 @@ from . import test_res_company
 from . import test_demo_data
 from . import test_export_fiscal_position
 from . import test_other_countries
+from . import test_supplier_timbrado
